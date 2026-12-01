@@ -8,9 +8,12 @@ bitflags::bitflags! {
     #[derive(PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Clone, Copy, Default)]
     /// Flags to indicate which handicap fields are set.
     pub struct PlayerHandicapFlags: u8 {
-         const MASS = (1 << 0);
-         const TRES = (1 << 1);
-         const SILENT = (1 << 7);
+        /// Apply the `h_mass` added mass handicap.
+        const MASS = (1 << 0);
+        /// Apply the `h_tres` intake restriction handicap.
+        const TRES = (1 << 1);
+        /// Apply the handicap without notifying the player.
+        const SILENT = (1 << 7);
     }
 }
 impl_bitflags_serde!(PlayerHandicapFlags);

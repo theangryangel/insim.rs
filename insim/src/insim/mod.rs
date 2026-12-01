@@ -113,7 +113,7 @@ pub use pen::{Pen, PenaltyInfo, PenaltyReason};
 pub use pfl::Pfl;
 pub use pit::{Pit, PitLaneFact, PitStopWorkFlags, Pla, Psf};
 pub use plc::{Plc, PlcAllowedCarsSet};
-pub use plh::{PlayerHandicap, Plh};
+pub use plh::{PlayerHandicap, PlayerHandicapFlags, Plh};
 pub use pll::Pll;
 pub use plp::Plp;
 pub use racelaps::RaceLaps;
