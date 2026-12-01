@@ -334,11 +334,8 @@ fn join_request(zinc: &mut Zinc, npl: &Npl, cx: &Context<'_>) -> Effects<Msg> {
     // The track's own cars. The director already greys the rest out in the
     // garage, mods included, so this is a backstop should that not have
     // reached LFS. It applies to everyone, AI too.
-    if let Some(combo) = cx
-        .director()
-        .and_then(|director| director.combo)
-        .filter(|combo| !combo.vehicles.is_empty())
-        && !combo.vehicles.contains(&npl.cname)
+    if let Some(combo) = cx.director().and_then(|director| director.combo)
+        && !combo.allows_vehicle(npl.cname)
     {
         let cars: Vec<String> = combo.vehicles.iter().map(ToString::to_string).collect();
         return refuse(format!(

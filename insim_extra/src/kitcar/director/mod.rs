@@ -32,7 +32,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub use combo::{Combo, Layout, StartOrder};
+pub use combo::{Combo, ComboVehicle, Extensions, Handicap, Layout, StartOrder};
 use insim::{identifiers::ConnectionId, insim::Mst};
 pub use rotation::{Cycle, Rotation, RotationError};
 
@@ -564,7 +564,9 @@ impl RaceDirector {
                     Some(transition) => effects.and(self.follow(transition, cx)),
                     None => effects,
                 };
-                effects.and(self.watch_finish(&input, cx))
+                effects
+                    .and(self.watch_finish(&input, cx))
+                    .and(self.handicap_mod_join(&input))
             },
         }
     }

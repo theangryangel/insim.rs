@@ -4,11 +4,18 @@
 use insim::{
     core::vehicle::Vehicle,
     identifiers::ConnectionId,
-    insim::{Axm, Mal, Mst, Plc, PlcAllowedCarsSet, PmoAction, PmoFlags},
+    insim::{
+        Axm, Hcp, Mal, Mst, PlayerHandicap, PlayerHandicapFlags, Plc, PlcAllowedCarsSet, Plh,
+        PmoAction, PmoFlags,
+    },
 };
 
-use super::{Combo, LOADING, Layout, READY, RaceDirector};
-use crate::{commands::time::TimeOfDay, kitcar::Effects, world::World};
+use super::{Combo, ComboVehicle, LOADING, Layout, READY, RaceDirector};
+use crate::{
+    commands::time::TimeOfDay,
+    kitcar::{Effects, Input},
+    world::{World, WorldEvent},
+};
 
 impl RaceDirector {
     /// Set up the lobby, or just prompt for `/ready` if it's done. While a
@@ -90,14 +97,56 @@ impl RaceDirector {
         };
         (effects, true)
     }
+
+    /// Apply a mod vehicle's configured handicap via `Plh` when a player joins
+    /// the track. Standard cars are handled server-wide by `Hcp` during setup,
+    /// which LFS does not support for mods.
+    pub(super) fn handicap_mod_join<M: Send + 'static>(&self, input: &Input<M>) -> Effects<M> {
+        let Some(WorldEvent::PlayerJoined(joined)) = input.world() else {
+            return Effects::none();
+        };
+        if !matches!(joined.info.vehicle, Vehicle::Mod(_)) {
+            return Effects::none();
+        }
+        let Some(handicap) = self
+            .set_up
+            .as_ref()
+            .and_then(|combo| combo.handicap_for(joined.info.vehicle))
+        else {
+            return Effects::none();
+        };
+        let h_mass = handicap.clamped_mass();
+        let h_tres = handicap.clamped_intake_restriction();
+        let mut flags = PlayerHandicapFlags::empty();
+        if h_mass > 0 {
+            flags |= PlayerHandicapFlags::MASS;
+        }
+        if h_tres > 0 {
+            flags |= PlayerHandicapFlags::TRES;
+        }
+        if flags.is_empty() {
+            return Effects::none();
+        }
+        Effects::new().packet(Plh {
+            hcaps: vec![PlayerHandicap {
+                plid: joined.info.plid,
+                flags,
+                h_mass,
+                h_tres,
+            }],
+            ..Default::default()
+        })
+    }
 }
 
-/// Restrict everyone to `vehicles`, or allow everything if empty. Standard
-/// cars go in a `Plc` to every connection, mods in a server-wide `Mal`. An
-/// empty `Mal` allows any mod, so a list of only standard cars turns mods off
-/// with `/allowmods no` instead. Every `Mal` goes with `/unapproved yes`: the
-/// list is the authority, whether or not LFS has approved the mods on it.
-fn restrict_everyone(vehicles: &[Vehicle]) -> Vec<insim::Packet> {
+/// Restrict everyone to `vehicles` (and apply standard-car handicaps), or allow
+/// everything with no handicaps if empty. Standard cars go in a `Plc` to every
+/// connection and their handicaps in `Hcp`; mods go in a server-wide `Mal` (mod
+/// handicaps are applied per player via `Plh` on join). An empty `Mal` allows
+/// any mod, so a list of only standard cars turns mods off with `/allowmods no`
+/// instead. Every `Mal` goes with `/unapproved yes`: the list is the authority,
+/// whether or not LFS has approved the mods on it.
+fn restrict_everyone(vehicles: &[ComboVehicle]) -> Vec<insim::Packet> {
     if vehicles.is_empty() {
         return vec![
             Mst::new("/allowmods yes").into(),
@@ -109,17 +158,24 @@ fn restrict_everyone(vehicles: &[Vehicle]) -> Vec<insim::Packet> {
             }
             .into(),
             Mal::default().into(),
+            Hcp::default().into(),
         ];
     }
     let mut cars = PlcAllowedCarsSet::default();
     let mut mods = Mal::default();
-    for vehicle in vehicles {
-        match vehicle {
+    let mut hcp = Hcp::default();
+    for entry in vehicles {
+        match entry.vehicle {
             Vehicle::Mod(_) => {
-                let _ = mods.insert(*vehicle);
+                let _ = mods.insert(entry.vehicle);
             },
             _ => {
-                let _ = cars.insert(*vehicle);
+                let _ = cars.insert(entry.vehicle);
+                let _ = hcp.set(
+                    entry.vehicle,
+                    entry.handicap.clamped_mass(),
+                    entry.handicap.clamped_intake_restriction(),
+                );
             },
         }
     }
@@ -129,13 +185,14 @@ fn restrict_everyone(vehicles: &[Vehicle]) -> Vec<insim::Packet> {
         ..Default::default()
     };
     if mods.is_empty() {
-        vec![Mst::new("/allowmods no").into(), plc.into()]
+        vec![Mst::new("/allowmods no").into(), plc.into(), hcp.into()]
     } else {
         vec![
             Mst::new("/allowmods yes").into(),
             Mst::new("/unapproved yes").into(),
             plc.into(),
             mods.into(),
+            hcp.into(),
         ]
     }
 }
@@ -218,8 +275,8 @@ mod tests {
     }
 
     /// The car restrictions sent setting up a lobby already on `combo`'s track:
-    /// `/allowmods` and `/unapproved`, the `Plc`s and the `Mal`s.
-    fn restrictions(combo: Combo) -> (Vec<String>, Vec<Plc>, Vec<Mal>) {
+    /// `/allowmods` and `/unapproved`, the `Plc`s, the `Mal`s and the `Hcp`s.
+    fn restrictions(combo: Combo) -> (Vec<String>, Vec<Plc>, Vec<Mal>, Vec<Hcp>) {
         let mut world = World::new();
         let lobby = Sta {
             track: combo.track,
@@ -230,7 +287,7 @@ mod tests {
         let director = RaceDirector::new(combo.clone());
         let (effects, done) = director.configure::<()>(&combo, None, &world);
         assert!(done, "already on the track");
-        let mut seen = (Vec::new(), Vec::new(), Vec::new());
+        let mut seen = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for packet in effects.packets_sent() {
             match packet {
                 Packet::Mst(Mst { msg, .. })
@@ -240,6 +297,7 @@ mod tests {
                 },
                 Packet::Plc(plc) => seen.1.push(plc.clone()),
                 Packet::Mal(mal) => seen.2.push(mal.clone()),
+                Packet::Hcp(hcp) => seen.3.push(hcp.clone()),
                 _ => {},
             }
         }
@@ -249,33 +307,143 @@ mod tests {
     #[test]
     fn every_combo_states_its_cars() {
         // By default, everything: whatever the last track restricted is lifted.
-        let (allowmods, plcs, mals) = restrictions(Combo::untimed(fe1x()));
+        let (allowmods, plcs, mals, hcps) = restrictions(Combo::untimed(fe1x()));
         assert_eq!(allowmods, ["/allowmods yes", "/unapproved yes"]);
         let [open] = plcs.try_into().expect("one Plc");
         assert_eq!(open.ucid, ConnectionId::ALL);
         assert_eq!(open.cars, PlcAllowedCarsSet::all());
         let [any] = mals.try_into().expect("one Mal");
         assert!(any.is_empty(), "an empty Mal allows any mod");
+        let [cleared] = hcps.try_into().expect("one Hcp");
+        assert!(
+            cleared.info.iter().all(|c| c.h_mass == 0 && c.h_tres == 0),
+            "default combo clears car handicaps"
+        );
 
         // Standard cars only: those, and no mods at all.
         let rallycross = Combo::untimed(bl1()).vehicles([Vehicle::Uf1, Vehicle::Xfr]);
-        let (allowmods, plcs, mals) = restrictions(rallycross);
+        let (allowmods, plcs, mals, hcps) = restrictions(rallycross);
         // No mod list, so nothing to say about unapproved mods.
         assert_eq!(allowmods, ["/allowmods no"]);
         let [narrow] = plcs.try_into().expect("one Plc");
         assert!(narrow.cars.contains(&Vehicle::Uf1) && narrow.cars.contains(&Vehicle::Xfr));
         assert!(!narrow.cars.contains(&Vehicle::Fxo));
         assert!(mals.is_empty(), "{mals:?}");
+        assert_eq!(hcps.len(), 1);
 
         // A mod in the list: mods on, just that one.
         let modded = Combo::untimed(bl1()).vehicles([Vehicle::Uf1, Vehicle::Mod(0x1D_FF72)]);
-        let (allowmods, plcs, mals) = restrictions(modded);
+        let (allowmods, plcs, mals, hcps) = restrictions(modded);
         assert_eq!(allowmods, ["/allowmods yes", "/unapproved yes"]);
         let [cars] = plcs.try_into().expect("one Plc");
         assert!(cars.cars.contains(&Vehicle::Uf1) && !cars.cars.contains(&Vehicle::Xfr));
         let [mods] = mals.try_into().expect("one Mal");
         assert!(mods.contains(&Vehicle::Mod(0x1D_FF72)));
         assert_eq!(mods.iter().count(), 1);
+        assert_eq!(hcps.len(), 1);
+    }
+
+    #[test]
+    fn standard_vehicle_handicaps_are_sent_in_hcp() {
+        let combo = Combo::untimed(bl1())
+            .vehicle(Vehicle::Uf1)
+            .vehicle(
+                ComboVehicle::new(Vehicle::Xfr)
+                    .mass(50)
+                    .intake_restriction(20),
+            )
+            .vehicle(
+                ComboVehicle::new(Vehicle::Fzr)
+                    .mass(250)
+                    .intake_restriction(80),
+            );
+
+        let (_, _, _, hcps) = restrictions(combo);
+        let [hcp] = hcps.try_into().expect("one Hcp");
+
+        let uf1 = hcp.get(Vehicle::Uf1).unwrap();
+        assert_eq!((uf1.h_mass, uf1.h_tres), (0, 0));
+
+        let xfr = hcp.get(Vehicle::Xfr).unwrap();
+        assert_eq!((xfr.h_mass, xfr.h_tres), (50, 20));
+
+        // Out-of-range values are clamped to LFS limits.
+        let fzr = hcp.get(Vehicle::Fzr).unwrap();
+        assert_eq!((fzr.h_mass, fzr.h_tres), (200, 50));
+    }
+
+    #[test]
+    fn mod_vehicle_handicaps_are_sent_in_plh_on_join() {
+        use std::time::Instant;
+
+        use insim::{identifiers::PlayerId, insim::Npl};
+
+        use crate::kitcar::{Context, director::Handicap};
+
+        let mod_both = Vehicle::Mod(0x1D_FF72);
+        let mod_mass = Vehicle::Mod(0x2A_1100);
+        let mod_plain = Vehicle::Mod(0x3B_2200);
+        let combo = Combo::untimed(bl1())
+            .vehicle(ComboVehicle::new(Vehicle::Xfr).mass(40))
+            .vehicle(ComboVehicle::new(mod_both).handicap(Handicap::new(250, 60)))
+            .vehicle(ComboVehicle::new(mod_mass).mass(75))
+            .vehicle(mod_plain);
+
+        let mut world = World::new();
+        let mut director = RaceDirector::new(combo.clone());
+        director.current = Some(combo.clone());
+        let lobby = Sta {
+            track: bl1(),
+            raceinprog: RaceInProgress::No,
+            ..Default::default()
+        };
+        let _ = world.apply(&lobby.into());
+        let _ = director.set_up::<()>(&world);
+        assert!(director.set_up.is_some());
+
+        let mut join = |plid: u8, vehicle: Vehicle| -> Vec<Plh> {
+            let npl = Packet::Npl(Npl {
+                plid: PlayerId(plid),
+                ucid: ConnectionId(1),
+                cname: vehicle,
+                nump: 1,
+                ..Default::default()
+            });
+            let events = world.apply(&npl);
+            let cx = Context::new(&world, Instant::now());
+            let mut plhs = Vec::new();
+            for event in events {
+                let effects = director.update(Input::World(event), &cx);
+                for packet in effects.packets_sent() {
+                    if let Packet::Plh(plh) = packet {
+                        plhs.push(plh.clone());
+                    }
+                }
+            }
+            plhs
+        };
+
+        // Mod with both mass and intake restriction (clamped).
+        let [plh] = join(1, mod_both).try_into().expect("one Plh");
+        assert_eq!(plh.hcaps.len(), 1);
+        assert_eq!(plh.hcaps[0].plid, PlayerId(1));
+        assert_eq!(
+            plh.hcaps[0].flags,
+            PlayerHandicapFlags::MASS | PlayerHandicapFlags::TRES
+        );
+        assert_eq!(plh.hcaps[0].h_mass, 200);
+        assert_eq!(plh.hcaps[0].h_tres, 50);
+
+        // Mod with mass only: only MASS flag set.
+        let [plh] = join(2, mod_mass).try_into().expect("one Plh");
+        assert_eq!(plh.hcaps[0].plid, PlayerId(2));
+        assert_eq!(plh.hcaps[0].flags, PlayerHandicapFlags::MASS);
+        assert_eq!(plh.hcaps[0].h_mass, 75);
+        assert_eq!(plh.hcaps[0].h_tres, 0);
+
+        // Unhandicapped mod and standard car: no Plh.
+        assert!(join(3, mod_plain).is_empty());
+        assert!(join(4, Vehicle::Xfr).is_empty());
     }
 
     #[test]
