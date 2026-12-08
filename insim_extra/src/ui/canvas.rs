@@ -272,6 +272,28 @@ impl<M: Clone + 'static> Canvas<M> {
                 mut bstyle,
             } => match children {
                 Some(children) => {
+                    // Lease the background's click id before visiting children:
+                    // LFS draws buttons in ascending ClickId order, so a parent
+                    // background must have a lower ClickId than its descendants.
+                    let bg_alloc = if visible {
+                        let stable_hash = Self::stable_hash_with_tag(parent_hash, "container");
+                        Self::allocate_click_id(stable_hash, ucid, buttons, new_buttons, pool).map(
+                            |click_id| {
+                                let _ = new_buttons.insert(
+                                    stable_hash,
+                                    ButtonState {
+                                        click_id,
+                                        rendered_hash: 0,
+                                        clickable: false,
+                                    },
+                                );
+                                (stable_hash, click_id)
+                            },
+                        )
+                    } else {
+                        None
+                    };
+
                     let mut subtree_node_map = Vec::new();
                     let child_ids: Vec<taffy::NodeId> = children
                         .into_iter()
@@ -303,35 +325,20 @@ impl<M: Clone + 'static> Canvas<M> {
                         })
                         .ok()?;
 
-                    if visible {
-                        let stable_hash = Self::stable_hash_with_tag(parent_hash, "container");
-
-                        if let Some(click_id) =
-                            Self::allocate_click_id(stable_hash, ucid, buttons, new_buttons, pool)
-                        {
-                            let _ = new_buttons.insert(
-                                stable_hash,
-                                ButtonState {
-                                    click_id,
-                                    rendered_hash: 0,
-                                    clickable: false,
-                                },
-                            );
-
-                            bstyle.flags.set(BtnStyleFlags::CLICK, false);
-                            node_map.push((
-                                node_id,
-                                stable_hash,
-                                Btn {
-                                    text: String::new(),
-                                    ucid,
-                                    reqi: RequestId(click_id.0),
-                                    clickid: click_id,
-                                    bstyle,
-                                    ..Default::default()
-                                },
-                            ));
-                        }
+                    if let Some((stable_hash, click_id)) = bg_alloc {
+                        bstyle.flags.set(BtnStyleFlags::CLICK, false);
+                        node_map.push((
+                            node_id,
+                            stable_hash,
+                            Btn {
+                                text: String::new(),
+                                ucid,
+                                reqi: RequestId(click_id.0),
+                                clickid: click_id,
+                                bstyle,
+                                ..Default::default()
+                            },
+                        ));
                     }
 
                     node_map.extend(subtree_node_map);
@@ -959,6 +966,48 @@ mod tests {
                 .unwrap()
                 .clickid,
             id_b
+        );
+    }
+
+    #[test]
+    fn background_leases_lower_clickid_than_its_children() {
+        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
+        let root = Node::background(BtnStyle::default().dark())
+            .w(100.0)
+            .flex()
+            .flex_col()
+            .with_child(
+                Node::background(BtnStyle::default().light())
+                    .w(100.0)
+                    .flex()
+                    .flex_row()
+                    .with_child(Node::text("Child", BtnStyle::default()).w(50.0).h(5.0)),
+            );
+
+        let diff = canvas.reconcile(root).unwrap();
+        let outer_bg = diff
+            .update
+            .iter()
+            .find(|b| b.text.is_empty() && b.bstyle.flags.contains(BtnStyleFlags::DARK))
+            .unwrap();
+        let inner_bg = diff
+            .update
+            .iter()
+            .find(|b| b.text.is_empty() && b.bstyle.flags.contains(BtnStyleFlags::LIGHT))
+            .unwrap();
+        let child = diff.update.iter().find(|b| b.text == "Child").unwrap();
+
+        assert!(
+            outer_bg.clickid.0 < inner_bg.clickid.0,
+            "outer background {:?} must draw behind inner background {:?}",
+            outer_bg.clickid,
+            inner_bg.clickid
+        );
+        assert!(
+            inner_bg.clickid.0 < child.clickid.0,
+            "inner background {:?} must draw behind child {:?}",
+            inner_bg.clickid,
+            child.clickid
         );
     }
 }
