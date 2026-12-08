@@ -1,27 +1,5 @@
-/// Control Character is used to identify LFS' escaping and special character
-pub(super) trait ControlMarker {
-    /// Builder to return the LFS control character
-    fn lfs_control_char() -> Self;
-    /// Is this a LFS control character?
-    fn is_lfs_control_char(&self) -> bool;
-}
+/// LFS control marker character (`^`).
+pub(super) const CONTROL_CHAR: char = '^';
 
-impl ControlMarker for u8 {
-    fn lfs_control_char() -> u8 {
-        char::lfs_control_char() as u8
-    }
-
-    fn is_lfs_control_char(&self) -> bool {
-        (*self as char).is_lfs_control_char()
-    }
-}
-
-impl ControlMarker for char {
-    fn lfs_control_char() -> char {
-        '^'
-    }
-
-    fn is_lfs_control_char(&self) -> bool {
-        *self == '^'
-    }
-}
+/// LFS control marker byte (`b'^'`).
+pub(super) const CONTROL_BYTE: u8 = b'^';
