@@ -13,7 +13,12 @@ use std::{
 };
 
 use futures::{FutureExt, Stream, StreamExt, future::BoxFuture};
-use insim::{Packet, identifiers::ConnectionId, insim::Mtc};
+use insim::{
+    Packet,
+    identifiers::ConnectionId,
+    insim::Mtc,
+    net::{Response, Sender},
+};
 
 pub use crate::timers::TimerKey;
 use crate::{
@@ -22,8 +27,20 @@ use crate::{
     ui::Key,
 };
 
+pub(crate) type RequestRunner<M> = Box<dyn FnOnce(Sender, Packet) -> BoxFuture<'static, M> + Send>;
+pub(crate) type ConnectionTaskRunner<M> = Box<dyn FnOnce(Sender) -> BoxFuture<'static, M> + Send>;
+
 pub(crate) enum Effect<M> {
     Packet(Packet),
+    Request {
+        key: Option<Box<dyn TimerKey>>,
+        packet: Packet,
+        run: RequestRunner<M>,
+    },
+    ConnectionTask {
+        key: Option<Box<dyn TimerKey>>,
+        run: ConnectionTaskRunner<M>,
+    },
     Job(Job<M>),
     Send {
         ucid: Option<ConnectionId>,
@@ -61,6 +78,8 @@ impl<M> fmt::Debug for Effects<M> {
         for item in &self.items {
             let _ = match item {
                 Effect::Packet(packet) => list.entry(packet),
+                Effect::Request { key, packet, .. } => list.entry(&("request", key, packet)),
+                Effect::ConnectionTask { key, .. } => list.entry(&("connection_task", key)),
                 Effect::Job(job) => list.entry(job),
                 Effect::Send { ucid, key, .. } => list.entry(&("send", ucid, key)),
                 Effect::Stop => list.entry(&"stop"),
@@ -100,6 +119,112 @@ impl<M: Send + 'static> Effects<M> {
     pub fn message(self, text: impl Into<String>, ucid: ConnectionId) -> Self {
         let text = text.into();
         self.packets(text.lines().map(|line| Mtc::new(ucid, line)))
+    }
+
+    /// Send `packet` with a reserved `ReqI` and deliver the first reply of
+    /// type `T` as a message. Aborted if the service stops first.
+    ///
+    /// LFS does not answer every request; pair with a fallback timer or use
+    /// [`keyed_request`](Self::keyed_request) if a reply isn't guaranteed.
+    ///
+    /// ```ignore
+    /// Effects::new().request(TinyType::Axi, |res: insim::Result<Axi>| Msg::Layout(res.ok()))
+    /// ```
+    pub fn request<T, F>(self, packet: impl Into<Packet>, map: F) -> Self
+    where
+        T: Response,
+        F: FnOnce(insim::Result<T>) -> M + Send + 'static,
+    {
+        self.push_request(None, packet.into(), move |sender, packet| {
+            async move { map(sender.request::<T>(packet).await) }.boxed()
+        })
+    }
+    /// Like [`request`](Self::request), replacing any pending timer, task or
+    /// request under the same key. The replaced request is aborted and its
+    /// reply never arrives.
+    pub fn keyed_request<T, F>(self, key: impl TimerKey, packet: impl Into<Packet>, map: F) -> Self
+    where
+        T: Response,
+        F: FnOnce(insim::Result<T>) -> M + Send + 'static,
+    {
+        self.push_request(Some(Box::new(key)), packet.into(), move |sender, packet| {
+            async move { map(sender.request::<T>(packet).await) }.boxed()
+        })
+    }
+    /// Send `packet` with a reserved `ReqI` and collect every reply of type
+    /// `T` until none has arrived for
+    /// [`insim::net::REQUEST_ALL_QUIET`], then deliver them as a message.
+    /// Aborted if the service stops first.
+    ///
+    /// ```ignore
+    /// Effects::new().request_all(TinyType::Axm, |res: insim::Result<Vec<Axm>>| {
+    ///     Msg::Objects(res.unwrap_or_default())
+    /// })
+    /// ```
+    pub fn request_all<T, F>(self, packet: impl Into<Packet>, map: F) -> Self
+    where
+        T: Response,
+        F: FnOnce(insim::Result<Vec<T>>) -> M + Send + 'static,
+    {
+        self.push_request(None, packet.into(), move |sender, packet| {
+            async move { map(sender.request_all::<T>(packet).await) }.boxed()
+        })
+    }
+    /// Like [`request_all`](Self::request_all), with an explicit quiet period.
+    pub fn request_all_within<T, F>(
+        self,
+        packet: impl Into<Packet>,
+        quiet: Duration,
+        map: F,
+    ) -> Self
+    where
+        T: Response,
+        F: FnOnce(insim::Result<Vec<T>>) -> M + Send + 'static,
+    {
+        self.push_request(None, packet.into(), move |sender, packet| {
+            async move { map(sender.request_all_within::<T>(packet, quiet).await) }.boxed()
+        })
+    }
+    /// Like [`request_all`](Self::request_all), replacing anything pending
+    /// under the same key.
+    pub fn keyed_request_all<T, F>(
+        self,
+        key: impl TimerKey,
+        packet: impl Into<Packet>,
+        map: F,
+    ) -> Self
+    where
+        T: Response,
+        F: FnOnce(insim::Result<Vec<T>>) -> M + Send + 'static,
+    {
+        self.push_request(Some(Box::new(key)), packet.into(), move |sender, packet| {
+            async move { map(sender.request_all::<T>(packet).await) }.boxed()
+        })
+    }
+    fn push_request(
+        self,
+        key: Option<Box<dyn TimerKey>>,
+        packet: Packet,
+        run: impl FnOnce(Sender, Packet) -> BoxFuture<'static, M> + Send + 'static,
+    ) -> Self {
+        self.push(Effect::Request {
+            key,
+            packet,
+            run: Box::new(run),
+        })
+    }
+
+    /// Run a keyed async task with access to the host's [`Sender`] (for
+    /// `tap`/`request` workflows). Replaces any pending task under `key`.
+    pub(crate) fn keyed_connection_task<F, Fut>(self, key: impl TimerKey, run: F) -> Self
+    where
+        F: FnOnce(Sender) -> Fut + Send + 'static,
+        Fut: Future<Output = M> + Send + 'static,
+    {
+        self.push(Effect::ConnectionTask {
+            key: Some(Box::new(key)),
+            run: Box::new(move |sender| run(sender).boxed()),
+        })
     }
 
     fn job(self, job: Job<M>) -> Self {
@@ -232,6 +357,23 @@ impl<M: Send + 'static> Effects<M> {
                 .into_iter()
                 .map(|item| match item {
                     Effect::Packet(packet) => Effect::Packet(packet),
+                    Effect::Request { key, packet, run } => {
+                        let f = f.clone();
+                        Effect::Request {
+                            key,
+                            packet,
+                            run: Box::new(move |sender, packet| {
+                                run(sender, packet).map(move |msg| f(msg)).boxed()
+                            }),
+                        }
+                    },
+                    Effect::ConnectionTask { key, run } => {
+                        let f = f.clone();
+                        Effect::ConnectionTask {
+                            key,
+                            run: Box::new(move |sender| run(sender).map(move |msg| f(msg)).boxed()),
+                        }
+                    },
                     Effect::Job(job) => Effect::Job(job.map(f.clone())),
                     Effect::Send { ucid, key, msg } => Effect::Send { ucid, key, msg },
                     Effect::Stop => Effect::Stop,
@@ -252,6 +394,13 @@ impl<M: Send + 'static> Effects<M> {
     pub fn packets_sent(&self) -> impl Iterator<Item = &Packet> {
         self.items.iter().filter_map(|item| match item {
             Effect::Packet(packet) => Some(packet),
+            _ => None,
+        })
+    }
+    /// Requests to send, with their keys, in order. For tests.
+    pub fn requests(&self) -> impl Iterator<Item = (Option<&dyn TimerKey>, &Packet)> {
+        self.items.iter().filter_map(|item| match item {
+            Effect::Request { key, packet, .. } => Some((key.as_deref(), packet)),
             _ => None,
         })
     }
@@ -297,13 +446,18 @@ mod tests {
 
     #[test]
     fn map_converts_every_message_and_keeps_order() {
+        use insim::insim::{Axi, TinyType};
+
         let effects = Effects::<u8>::new()
             .message("hi", ConnectionId(1))
+            .request(TinyType::Axi, |_: insim::Result<Axi>| 3)
+            .keyed_request(KeyA(2), TinyType::Ism, |_: insim::Result<Packet>| 4)
             .schedule(KeyA(1), Instant::now(), 5)
             .after(Duration::from_secs(1), 6)
             .stop()
             .map(|n| u16::from(n) * 10);
         assert_eq!(effects.packets_sent().count(), 1);
+        assert_eq!(effects.requests().count(), 2);
         let msgs: Vec<u16> = effects.timers().map(|(_, m)| *m).collect();
         assert_eq!(msgs, [50, 60]);
         assert!(effects.stops());

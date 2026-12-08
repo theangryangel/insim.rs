@@ -277,7 +277,10 @@ impl<M: Clone + 'static> Canvas<M> {
                         .into_iter()
                         .enumerate()
                         .filter_map(|(idx, child)| {
-                            let my_hash = Self::child_hash(parent_hash, idx);
+                            let my_hash = match &child.kind {
+                                NodeKind::Button { key: Some(_), .. } => parent_hash,
+                                _ => Self::child_hash(parent_hash, idx),
+                            };
 
                             Self::visit(
                                 child,
@@ -745,16 +748,11 @@ mod tests {
     }
 
     #[test]
-    fn test_canvas_diff_merge_empty() {
-        let diff = CanvasDiff::default();
-        let packets = diff.merge();
-        assert!(packets.is_empty());
-    }
+    fn diff_merge_sends_deletes_before_updates() {
+        assert!(CanvasDiff::default().merge().is_empty());
 
-    #[test]
-    fn test_canvas_diff_merge_order() {
         let ucid = ConnectionId(1);
-        let diff = CanvasDiff {
+        let packets = CanvasDiff {
             update: vec![Btn {
                 ucid,
                 clickid: ClickId(1),
@@ -767,54 +765,49 @@ mod tests {
                 clickid: ClickId(2),
                 ..Default::default()
             }],
+        }
+        .merge();
+        assert!(matches!(packets[..], [Packet::Bfn(_), Packet::Btn(_)]));
+    }
+
+    #[test]
+    fn reconcile_lifecycle_add_noop_update_remove() {
+        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
+
+        // Empty and invisible containers emit nothing.
+        assert!(canvas.reconcile(Node::empty()).is_none());
+        assert!(canvas.reconcile(Node::container()).is_none());
+
+        let tree = |label: &str| {
+            Node::container()
+                .w(200.0)
+                .h(100.0)
+                .with_child(Node::text(label, BtnStyle::default()).w(50.0).h(10.0))
         };
 
-        let packets = diff.merge();
-        assert_eq!(packets.len(), 2);
-        assert!(matches!(packets[0], Packet::Bfn(_)));
-        assert!(matches!(packets[1], Packet::Btn(_)));
+        // First render adds the button; identical render is a no-op.
+        let added = canvas.reconcile(tree("Hello")).unwrap();
+        assert_eq!(added.update.len(), 1);
+        assert_eq!(added.update[0].text, "Hello");
+        assert!(added.remove.is_empty());
+        assert!(canvas.reconcile(tree("Hello")).is_none());
+
+        // Text change updates in place.
+        let updated = canvas.reconcile(tree("World")).unwrap();
+        assert_eq!(updated.update.len(), 1);
+        assert_eq!(updated.update[0].text, "World");
+        assert!(updated.remove.is_empty());
+
+        // Removing the child emits a delete.
+        let removed = canvas
+            .reconcile(Node::container().w(200.0).h(100.0))
+            .unwrap();
+        assert!(removed.update.is_empty());
+        assert_eq!(removed.remove.len(), 1);
     }
 
     #[test]
-    fn test_canvas_new() {
-        let ucid = ConnectionId(5);
-        let canvas = Canvas::<TestMsg>::new(ucid);
-        assert_eq!(canvas.ucid, ucid);
-        assert!(canvas.buttons.is_empty());
-        assert!(canvas.click_map.is_empty());
-    }
-
-    #[test]
-    fn test_reconcile_empty_tree_returns_none() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-        let root: Node<TestMsg> = Node::empty();
-        let diff = canvas.reconcile(root);
-        assert!(diff.is_none());
-    }
-
-    #[test]
-    fn test_reconcile_container_only_returns_none() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-        let root: Node<TestMsg> = Node::container();
-        let diff = canvas.reconcile(root);
-        assert!(diff.is_none());
-    }
-
-    #[test]
-    fn test_reconcile_visible_container_without_children_returns_update() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-        let root: Node<TestMsg> = Node::background(BtnStyle::default()).w(200.0).h(100.0);
-
-        let diff = canvas.reconcile(root);
-        assert!(diff.is_some());
-        let diff = diff.unwrap();
-        assert_eq!(diff.update.len(), 1);
-        assert!(diff.remove.is_empty());
-        assert_eq!(diff.update[0].text, "");
-    }
-
-    #[test]
-    fn test_visible_container_renders_before_children_and_is_non_clickable() {
+    fn visible_container_renders_behind_children_non_clickable_and_removes_cleanly() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         let root: Node<TestMsg> = Node::background(BtnStyle::default().clickable())
             .w(200.0)
@@ -826,280 +819,146 @@ mod tests {
         assert_eq!(diff.update[0].text, "");
         assert_eq!(diff.update[1].text, "Child");
         assert!(!diff.update[0].bstyle.flags.contains(BtnStyleFlags::CLICK));
+
+        let removed = canvas
+            .reconcile(Node::container().w(200.0).h(100.0))
+            .unwrap();
+        assert!(removed.update.is_empty());
+        assert_eq!(removed.remove.len(), 2);
     }
 
     #[test]
-    fn test_reconcile_visible_container_removed_returns_removal() {
+    fn click_and_typein_translation_and_clear() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
+        assert!(canvas.translate_clickid(&ClickId(99)).is_none());
 
-        let _ = canvas.reconcile(Node::background(BtnStyle::default()).w(200.0).h(100.0));
-
-        let diff = canvas.reconcile(Node::container().w(200.0).h(100.0));
-        assert!(diff.is_some());
-        let diff = diff.unwrap();
-        assert!(diff.update.is_empty());
-        assert_eq!(diff.remove.len(), 1);
-    }
-
-    #[test]
-    fn test_reconcile_single_button_returns_update() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         let root: Node<TestMsg> = Node::container()
             .w(200.0)
             .h(100.0)
-            .with_child(Node::text("Hello", BtnStyle::default()).w(50.0).h(10.0));
+            .flex()
+            .flex_col()
+            .with_child(
+                Node::clickable("Click", BtnStyle::default(), TestMsg::Click)
+                    .w(50.0)
+                    .h(10.0),
+            )
+            .with_child(
+                Node::typein("Input", BtnStyle::default(), 32, TestMsg::TypeIn)
+                    .w(50.0)
+                    .h(10.0),
+            );
 
-        let diff = canvas.reconcile(root);
-        assert!(diff.is_some());
-        let diff = diff.unwrap();
-        assert_eq!(diff.update.len(), 1);
-        assert!(diff.remove.is_empty());
-        assert_eq!(diff.update[0].text, "Hello");
+        let diff = canvas.reconcile(root).unwrap();
+        let click_id = diff.update[0].clickid;
+        let typein_id = diff.update[1].clickid;
+
+        assert_eq!(
+            canvas.translate_clickid(&click_id),
+            Some(Action::Own(TestMsg::Click))
+        );
+        assert_eq!(
+            canvas.translate_typein_clickid(&typein_id, "hello".into()),
+            Some(Action::Own(TestMsg::TypeIn("hello".into())))
+        );
+
+        // Clearing forgets both click mappings and rendered buttons.
+        canvas.clear();
+        assert!(canvas.translate_clickid(&click_id).is_none());
+        assert!(
+            canvas
+                .reconcile(
+                    Node::container()
+                        .w(200.0)
+                        .h(100.0)
+                        .with_child(Node::text("Fresh", BtnStyle::default()).w(50.0).h(10.0))
+                )
+                .is_some()
+        );
     }
 
     #[test]
-    fn test_reconcile_unchanged_returns_none() {
+    fn clickable_transitions_delete_before_update_only_when_dropping_click_flag() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let make_tree = || {
+        let clickable = || {
+            Node::container().w(200.0).h(100.0).with_child(
+                Node::clickable("Hello", BtnStyle::default(), TestMsg::Click)
+                    .w(50.0)
+                    .h(10.0),
+            )
+        };
+        let plain = || {
             Node::container()
                 .w(200.0)
                 .h(100.0)
                 .with_child(Node::text("Hello", BtnStyle::default()).w(50.0).h(10.0))
         };
 
-        let diff1 = canvas.reconcile(make_tree());
-        assert!(diff1.is_some());
+        let _ = canvas.reconcile(clickable());
 
-        let diff2 = canvas.reconcile(make_tree());
-        assert!(diff2.is_none());
+        // Dropping CLICK requires Bfn(DelBtn) before Btn on the same ClickId.
+        let to_plain = canvas.reconcile(plain()).unwrap();
+        assert_eq!(to_plain.remove.len(), 1);
+        assert_eq!(to_plain.update.len(), 1);
+        assert_eq!(to_plain.remove[0].clickid, to_plain.update[0].clickid);
+        assert!(matches!(
+            to_plain.merge()[..],
+            [Packet::Bfn(_), Packet::Btn(_)]
+        ));
+
+        // Adding CLICK updates in place without deleting.
+        let to_click = canvas.reconcile(clickable()).unwrap();
+        assert!(to_click.remove.is_empty());
+        assert_eq!(to_click.update.len(), 1);
+        assert!(
+            to_click.update[0]
+                .bstyle
+                .flags
+                .contains(BtnStyleFlags::CLICK)
+        );
     }
 
     #[test]
-    fn test_reconcile_text_change_returns_update() {
+    fn keyed_buttons_keep_their_clickid_when_reordered() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let tree1: Node<TestMsg> = Node::container()
-            .w(200.0)
-            .h(100.0)
-            .with_child(Node::text("Hello", BtnStyle::default()).w(50.0).h(10.0));
-
-        let _ = canvas.reconcile(tree1);
-
-        let tree2: Node<TestMsg> = Node::container()
-            .w(200.0)
-            .h(100.0)
-            .with_child(Node::text("World", BtnStyle::default()).w(50.0).h(10.0));
-
-        let diff = canvas.reconcile(tree2);
-        assert!(diff.is_some());
-        let diff = diff.unwrap();
-        assert_eq!(diff.update.len(), 1);
-        assert_eq!(diff.update[0].text, "World");
-    }
-
-    #[test]
-    fn test_reconcile_removed_button_returns_removal() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let tree1: Node<TestMsg> = Node::container().w(200.0).h(100.0).with_child(
-            Node::text("Button1", BtnStyle::default())
+        let btn = |label: &str, key: &str| {
+            Node::text(label, BtnStyle::default())
                 .w(50.0)
                 .h(10.0)
-                .key("btn1"),
+                .key(key)
+        };
+        let row = |first, second| {
+            Node::container()
+                .w(200.0)
+                .h(100.0)
+                .flex()
+                .flex_col()
+                .with_child(first)
+                .with_child(second)
+        };
+
+        let first = canvas.reconcile(row(btn("A", "a"), btn("B", "b"))).unwrap();
+        let id_a = first.update.iter().find(|b| b.text == "A").unwrap().clickid;
+        let id_b = first.update.iter().find(|b| b.text == "B").unwrap().clickid;
+
+        let reordered = canvas.reconcile(row(btn("B", "b"), btn("A", "a"))).unwrap();
+        assert!(reordered.remove.is_empty(), "reordering should not delete");
+        assert_eq!(
+            reordered
+                .update
+                .iter()
+                .find(|b| b.text == "A")
+                .unwrap()
+                .clickid,
+            id_a
         );
-
-        let _ = canvas.reconcile(tree1);
-
-        let tree2: Node<TestMsg> = Node::container().w(200.0).h(100.0);
-
-        let diff = canvas.reconcile(tree2);
-        assert!(diff.is_some());
-        let diff = diff.unwrap();
-        assert!(diff.update.is_empty());
-        assert_eq!(diff.remove.len(), 1);
-    }
-
-    #[test]
-    fn test_translate_clickid_known() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let root: Node<TestMsg> = Node::container().w(200.0).h(100.0).with_child(
-            Node::clickable("Click", BtnStyle::default(), TestMsg::Click)
-                .w(50.0)
-                .h(10.0),
+        assert_eq!(
+            reordered
+                .update
+                .iter()
+                .find(|b| b.text == "B")
+                .unwrap()
+                .clickid,
+            id_b
         );
-
-        let _ = canvas.reconcile(root);
-
-        let click_id = ClickId(1);
-        let msg = canvas.translate_clickid(&click_id);
-        assert_eq!(msg, Some(Action::Own(TestMsg::Click)));
-    }
-
-    #[test]
-    fn test_translate_clickid_unknown() {
-        let canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let click_id = ClickId(99);
-        let msg = canvas.translate_clickid(&click_id);
-        assert!(msg.is_none());
-    }
-
-    #[test]
-    fn test_translate_typein_clickid_known() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let root: Node<TestMsg> = Node::container().w(200.0).h(100.0).with_child(
-            Node::typein("Input", BtnStyle::default(), 32, TestMsg::TypeIn)
-                .w(50.0)
-                .h(10.0),
-        );
-
-        let _ = canvas.reconcile(root);
-
-        let click_id = ClickId(1);
-        let msg = canvas.translate_typein_clickid(&click_id, "hello".to_string());
-        assert_eq!(msg, Some(Action::Own(TestMsg::TypeIn("hello".to_string()))));
-    }
-
-    #[test]
-    fn test_clear_resets_canvas() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let root: Node<TestMsg> = Node::container().w(200.0).h(100.0).with_child(
-            Node::clickable("Click", BtnStyle::default(), TestMsg::Click)
-                .w(50.0)
-                .h(10.0),
-        );
-
-        let _ = canvas.reconcile(root);
-        assert!(!canvas.buttons.is_empty());
-        assert!(!canvas.click_map.is_empty());
-
-        canvas.clear();
-        assert!(canvas.buttons.is_empty());
-        assert!(canvas.click_map.is_empty());
-    }
-
-    #[test]
-    fn test_reconcile_multiple_buttons() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let root: Node<TestMsg> = Node::container()
-            .w(200.0)
-            .h(100.0)
-            .flex()
-            .flex_col()
-            .with_child(Node::text("A", BtnStyle::default()).w(50.0).h(10.0))
-            .with_child(Node::text("B", BtnStyle::default()).w(50.0).h(10.0))
-            .with_child(Node::text("C", BtnStyle::default()).w(50.0).h(10.0));
-
-        let diff = canvas.reconcile(root);
-        assert!(diff.is_some());
-        let diff = diff.unwrap();
-        assert_eq!(diff.update.len(), 3);
-    }
-
-    #[test]
-    fn test_clickable_to_non_clickable_same_clickid_deletes_then_updates() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let clickable_tree: Node<TestMsg> = Node::container().w(200.0).h(100.0).with_child(
-            Node::clickable("Hello", BtnStyle::default(), TestMsg::Click)
-                .w(50.0)
-                .h(10.0),
-        );
-
-        let _ = canvas.reconcile(clickable_tree);
-
-        let non_clickable_tree: Node<TestMsg> = Node::container()
-            .w(200.0)
-            .h(100.0)
-            .with_child(Node::text("Hello", BtnStyle::default()).w(50.0).h(10.0));
-
-        let diff = canvas.reconcile(non_clickable_tree).unwrap();
-        assert_eq!(diff.remove.len(), 1);
-        assert_eq!(diff.update.len(), 1);
-        assert_eq!(diff.remove[0].clickid, diff.update[0].clickid);
-
-        let packets = diff.merge();
-        assert!(matches!(packets[0], Packet::Bfn(_)));
-        assert!(matches!(packets[1], Packet::Btn(_)));
-    }
-
-    #[test]
-    fn test_non_clickable_to_clickable_same_clickid_does_not_force_delete() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let non_clickable_tree: Node<TestMsg> = Node::container()
-            .w(200.0)
-            .h(100.0)
-            .with_child(Node::text("Hello", BtnStyle::default()).w(50.0).h(10.0));
-
-        let _ = canvas.reconcile(non_clickable_tree);
-
-        let clickable_tree: Node<TestMsg> = Node::container().w(200.0).h(100.0).with_child(
-            Node::clickable("Hello", BtnStyle::default(), TestMsg::Click)
-                .w(50.0)
-                .h(10.0),
-        );
-
-        let diff = canvas.reconcile(clickable_tree).unwrap();
-        assert!(diff.remove.is_empty());
-        assert_eq!(diff.update.len(), 1);
-        assert!(diff.update[0].bstyle.flags.contains(BtnStyleFlags::CLICK));
-    }
-
-    #[test]
-    fn test_keyed_buttons_maintain_identity() {
-        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
-
-        let tree1: Node<TestMsg> = Node::container()
-            .w(200.0)
-            .h(100.0)
-            .flex()
-            .flex_col()
-            .with_child(
-                Node::text("A", BtnStyle::default())
-                    .w(50.0)
-                    .h(10.0)
-                    .key("a"),
-            )
-            .with_child(
-                Node::text("B", BtnStyle::default())
-                    .w(50.0)
-                    .h(10.0)
-                    .key("b"),
-            );
-
-        let _ = canvas.reconcile(tree1);
-        let buttons_after_first = canvas.buttons.clone();
-
-        let tree2: Node<TestMsg> = Node::container()
-            .w(200.0)
-            .h(100.0)
-            .flex()
-            .flex_col()
-            .with_child(
-                Node::text("B", BtnStyle::default())
-                    .w(50.0)
-                    .h(10.0)
-                    .key("b"),
-            )
-            .with_child(
-                Node::text("A", BtnStyle::default())
-                    .w(50.0)
-                    .h(10.0)
-                    .key("a"),
-            );
-
-        let _ = canvas.reconcile(tree2);
-
-        for (hash, state) in &buttons_after_first {
-            if let Some(new_state) = canvas.buttons.get(hash) {
-                assert_eq!(state.click_id, new_state.click_id);
-            }
-        }
     }
 }

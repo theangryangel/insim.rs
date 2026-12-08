@@ -135,5 +135,101 @@ async fn a_closed_connection_stops_modes_and_ends_the_host() {
     .unwrap();
 }
 
+#[tokio::test]
+async fn services_can_send_requests_and_collect_replies() {
+    use insim::insim::{Axi, Ncn};
+
+    #[derive(Debug, Clone)]
+    enum ReqMsg {
+        Layout(Option<String>),
+        Conns(Vec<String>),
+    }
+
+    struct Requester;
+
+    impl Service for Requester {
+        type Msg = ReqMsg;
+        fn update(&mut self, input: Input<ReqMsg>, _: &Context<'_>) -> Effects<ReqMsg> {
+            match input {
+                Input::Started => Effects::new()
+                    .request(TinyType::Axi, |res: insim::Result<Axi>| {
+                        ReqMsg::Layout(res.ok().and_then(|axi| axi.lname))
+                    }),
+                Input::Msg(ReqMsg::Layout(name)) => Effects::new()
+                    .message(
+                        format!("axi {}", name.unwrap_or_default()),
+                        ConnectionId::ALL,
+                    )
+                    .request_all_within(
+                        TinyType::Ncn,
+                        Duration::from_millis(200),
+                        |res: insim::Result<Vec<Ncn>>| {
+                            ReqMsg::Conns(
+                                res.unwrap_or_default()
+                                    .into_iter()
+                                    .map(|ncn| ncn.uname)
+                                    .collect(),
+                            )
+                        },
+                    ),
+                Input::Msg(ReqMsg::Conns(names)) => {
+                    Effects::new().message(format!("ncns {}", names.join(",")), ConnectionId::ALL)
+                },
+                _ => Effects::none(),
+            }
+        }
+    }
+
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (session, mut lfs) = pair().await;
+        let host = Host::spawn(session);
+        // Drain World::startup() packets (ending with startup Ping).
+        loop {
+            if let Some(Packet::Tiny(Tiny {
+                subt: TinyType::Ping,
+                ..
+            })) = lfs.recv().await
+            {
+                break;
+            }
+        }
+
+        let _service = host.start(Requester).await.unwrap();
+
+        // Host allocates a ReqI in 128..=255 for TinyType::Axi.
+        let axi_req: Tiny = lfs.expect().await;
+        assert_eq!(axi_req.subt, TinyType::Axi);
+        assert!(axi_req.reqi.0 >= 128, "expected reserved reqi: {axi_req:?}");
+
+        lfs.send(Axi {
+            reqi: axi_req.reqi,
+            lname: Some("Lake Kyoto".into()),
+            ..Default::default()
+        })
+        .await;
+        assert_eq!(line(&mut lfs).await, "axi Lake Kyoto");
+
+        // Next the service sends request_all_within for TinyType::Ncn.
+        let ncn_req: Tiny = lfs.expect().await;
+        assert_eq!(ncn_req.subt, TinyType::Ncn);
+        assert!(ncn_req.reqi.0 >= 128, "expected reserved reqi: {ncn_req:?}");
+
+        for (ucid, uname) in [(1, "alice"), (2, "bob")] {
+            lfs.send(Ncn {
+                reqi: ncn_req.reqi,
+                ucid: ConnectionId(ucid),
+                uname: uname.into(),
+                ..Default::default()
+            })
+            .await;
+        }
+        assert_eq!(line(&mut lfs).await, "ncns alice,bob");
+
+        host.shutdown().await.unwrap();
+    })
+    .await
+    .unwrap();
+}
+
 mod director;
 mod ui;

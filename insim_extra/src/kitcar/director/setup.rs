@@ -1,66 +1,394 @@
 //! Setting up the lobby for a [`Combo`]: track, race settings, time of day,
 //! cars and layout.
 
+use std::time::Duration;
+
 use insim::{
-    core::vehicle::Vehicle,
+    Packet,
+    core::{object::ObjectInfo, track::Track, vehicle::Vehicle},
     identifiers::ConnectionId,
     insim::{
-        Axm, Hcp, Mal, Mst, PlayerHandicap, PlayerHandicapFlags, Plc, PlcAllowedCarsSet, Plh,
-        PmoAction, PmoFlags,
+        Axi, Axm, Hcp, Mal, Mso, MsoUserType, Mst, PlayerHandicap, PlayerHandicapFlags, Plc,
+        PlcAllowedCarsSet, Plh, PmoAction, PmoFlags, Tiny, TinyType,
     },
+    net::{Policy, Sender},
 };
 
-use super::{Combo, ComboVehicle, LOADING, Layout, READY, RaceDirector};
+use super::{
+    Combo, ComboVehicle, DirectorMsg, LOADING, Layout, Phase, READY, RaceDirector, RaceDirectorMsg,
+};
 use crate::{
     commands::time::TimeOfDay,
     kitcar::{Effects, Input},
     world::{World, WorldEvent},
 };
 
+/// How long to wait for LFS to finish loading a track (`Track loaded (<TRACK>)`)
+/// after `/track` before sending `/axclear` anyway.
+const TRACK_LOAD_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long to wait for `/axclear` (or the `Tiny::Axi` probe) before
+/// proceeding anyway. `/axclear` is normally fast (<1s).
+const LAYOUT_CLEAR_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long to wait for `/axload` to confirm via `Track loaded (<TRACK>)`
+/// before finishing setup anyway. Large layouts can take 30s+ to load.
+const LAYOUT_LOAD_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// How often to re-probe with `Tiny::Axi` while waiting for `/axclear` to settle.
+const LAYOUT_PROBE_INTERVAL: Duration = Duration::from_secs(2);
+
+/// Maximum number of retries if LFS reports `"Host is loading track"`.
+const MAX_LAYOUT_RETRIES: u8 = 2;
+
+/// Key for the spawned layout-setup task, so it can be cancelled on interrupt.
+#[derive(Debug, PartialEq)]
+struct SetupTask;
+
+fn is_empty_layout(name: Option<&str>) -> bool {
+    name.is_none_or(str::is_empty)
+}
+
+/// Strip a leading `<TRACK>_` prefix (case-insensitive) that LFS includes in
+/// `Axi::lname` (e.g. `"KY1X_Lake Kyoto Loop V1.1"` -> `"Lake Kyoto Loop V1.1"`).
+fn strip_track_prefix(name: &str, track: Track) -> &str {
+    let code = track.code();
+    if name.len() > code.len()
+        && name.as_bytes()[code.len()] == b'_'
+        && name[..code.len()].eq_ignore_ascii_case(code)
+    {
+        &name[code.len() + 1..]
+    } else {
+        name
+    }
+}
+
+/// Maximum non-NUL byte length of `Axi::lname` on the wire (`char LName[32]`).
+const AXI_LNAME_MAX_LEN: usize = 31;
+
+pub(super) fn layout_matches(track: Track, actual: Option<&str>, expected: &str) -> bool {
+    let Some(actual) = actual.filter(|s| !s.is_empty()) else {
+        return false;
+    };
+    let actual_bare = strip_track_prefix(actual, track);
+    let expected_bare = strip_track_prefix(expected, track);
+    if actual_bare.eq_ignore_ascii_case(expected_bare) {
+        return true;
+    }
+    // LFS truncates `Axi::lname` to 31 bytes (including any `<TRACK>_` prefix).
+    actual.len() >= AXI_LNAME_MAX_LEN
+        && expected_bare.len() > actual_bare.len()
+        && expected_bare
+            .get(..actual_bare.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(actual_bare))
+}
+
+fn is_system_mso(packet: &Packet, needle: &str) -> bool {
+    matches!(
+        packet,
+        Packet::Mso(Mso {
+            usertype: MsoUserType::System,
+            msg,
+            ..
+        }) if msg.contains(needle)
+    )
+}
+
+/// Wait for LFS's `"Track loaded ("` system message so subsequent `/axclear`
+/// and `/axload` commands are not rejected with `"Host is loading track"`.
+async fn wait_for_track_loaded(sender: &Sender, timeout: Duration) {
+    let Ok(mut tap) = sender
+        .tap(|p| is_system_mso(p, "Track loaded ("), Policy::Once)
+        .await
+    else {
+        return;
+    };
+    if tokio::time::timeout(timeout, tap.recv()).await.is_err() {
+        tracing::warn!("timed out waiting for Track loaded, proceeding");
+    }
+}
+
+/// Send `/axclear` and wait for `Tiny::Axc` or an empty `Axi` reply (retrying
+/// after `"Track loaded ("` if LFS replies `"Host is loading track"`).
+async fn clear_layout(sender: &Sender, track: Track) {
+    for attempt in 0..=MAX_LAYOUT_RETRIES {
+        let Ok(mut tap) = sender
+            .tap(
+                |p| {
+                    matches!(
+                        p,
+                        Packet::Tiny(Tiny {
+                            subt: TinyType::Axc,
+                            ..
+                        })
+                    ) || is_system_mso(p, "Host is loading track")
+                },
+                Policy::Queue,
+            )
+            .await
+        else {
+            return;
+        };
+        if sender.send(Mst::new("/axclear")).await.is_err() {
+            return;
+        }
+
+        let deadline = tokio::time::Instant::now() + LAYOUT_CLEAR_TIMEOUT;
+        loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                tracing::warn!(%track, "timed out waiting for layout clear, proceeding");
+                return;
+            }
+            tokio::select! {
+                packet = tap.recv() => match packet {
+                    Some(Packet::Tiny(Tiny { subt: TinyType::Axc, .. })) => {
+                        tracing::debug!(%track, "layout cleared (Tiny::Axc)");
+                        return;
+                    },
+                    Some(p) if is_system_mso(&p, "Host is loading track") => {
+                        tracing::info!(%track, attempt, "host is still loading track while clearing, waiting");
+                        break;
+                    },
+                    None => return,
+                    _ => {},
+                },
+                reply = tokio::time::timeout(remaining, sender.request::<Axi>(TinyType::Axi)) => {
+                    match reply {
+                        Ok(Ok(axi)) if is_empty_layout(axi.lname.as_deref()) && axi.numo == 0 && axi.numcp == 0 => {
+                            tracing::debug!(%track, "layout confirmed empty (Axi)");
+                            return;
+                        },
+                        Ok(Ok(axi)) => {
+                            tracing::debug!(%track, lname = ?axi.lname, numo = axi.numo, "layout not cleared yet");
+                            let wait = LAYOUT_PROBE_INTERVAL.min(
+                                deadline.saturating_duration_since(tokio::time::Instant::now())
+                            );
+                            tokio::select! {
+                                packet = tap.recv() => match packet {
+                                    Some(Packet::Tiny(Tiny { subt: TinyType::Axc, .. })) => return,
+                                    Some(p) if is_system_mso(&p, "Host is loading track") => break,
+                                    None => return,
+                                    _ => {},
+                                },
+                                () = tokio::time::sleep(wait) => {},
+                            }
+                        },
+                        Ok(Err(_)) => return,
+                        Err(_) => {
+                            tracing::warn!(%track, "timed out waiting for layout clear, proceeding");
+                            return;
+                        },
+                    }
+                },
+            }
+        }
+        drop(tap);
+        wait_for_track_loaded(sender, TRACK_LOAD_TIMEOUT).await;
+    }
+}
+
+/// Send `/axload <name>` and wait for LFS's `"Track loaded (<TRACK>)"` system
+/// message (not `Axi`, which updates with partial `numo` while still loading).
+async fn load_layout(sender: &Sender, track: Track, name: &str) {
+    let loaded_marker = format!("Track loaded ({})", track.code());
+    for attempt in 0..=MAX_LAYOUT_RETRIES {
+        tracing::info!(%track, layout = %name, "loading layout");
+        let marker = loaded_marker.clone();
+        let Ok(mut tap) = sender
+            .tap(
+                move |p| is_system_mso(p, &marker) || is_system_mso(p, "Host is loading track"),
+                Policy::Queue,
+            )
+            .await
+        else {
+            return;
+        };
+        if sender
+            .send(Mst::new(format!("/axload {name}")))
+            .await
+            .is_err()
+        {
+            return;
+        }
+
+        match tokio::time::timeout(LAYOUT_LOAD_TIMEOUT, tap.recv()).await {
+            Ok(Some(p)) if is_system_mso(&p, "Host is loading track") => {
+                tracing::info!(%track, layout = %name, attempt, "host is loading track during /axload, waiting");
+                drop(tap);
+                wait_for_track_loaded(sender, TRACK_LOAD_TIMEOUT).await;
+                clear_layout(sender, track).await;
+            },
+            Ok(Some(_)) => return,
+            Ok(None) => return,
+            Err(_) => {
+                tracing::warn!(%track, layout = %name, "timed out waiting for layout load, continuing");
+                return;
+            },
+        }
+    }
+}
+
+async fn send_objects(sender: &Sender, track: Track, objects: &[ObjectInfo]) {
+    tracing::info!(%track, objects = objects.len(), "sending layout objects");
+    let chunks = objects.chunks(60);
+    let last = chunks.len().saturating_sub(1);
+    for (index, chunk) in chunks.enumerate() {
+        let packet = Axm {
+            ucid: ConnectionId::LOCAL,
+            flags: if index == last {
+                PmoFlags::FILE_END
+            } else {
+                PmoFlags::empty()
+            },
+            action: PmoAction::AddObjects(chunk.to_vec()),
+            ..Default::default()
+        };
+        if sender.send(packet).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// Sequence track-load settling, `/axclear`, and `/axload` / `Axm` off the
+/// dispatch loop using `Sender::tap` and `Sender::request`.
+async fn run_layout_setup(
+    sender: Sender,
+    combo: Combo,
+    just_changed_track: bool,
+) -> RaceDirectorMsg {
+    if just_changed_track {
+        wait_for_track_loaded(&sender, TRACK_LOAD_TIMEOUT).await;
+        if let Some(Layout::Axload(name)) = &combo.layout
+            && let Ok(Ok(axi)) =
+                tokio::time::timeout(Duration::from_secs(2), sender.request::<Axi>(TinyType::Axi))
+                    .await
+            && layout_matches(combo.track, axi.lname.as_deref(), name)
+        {
+            tracing::info!(
+                track = %combo.track,
+                layout = %name,
+                "desired layout already autoloaded, skipping reload"
+            );
+            return RaceDirectorMsg(DirectorMsg::SetupDone);
+        }
+    }
+
+    clear_layout(&sender, combo.track).await;
+
+    match &combo.layout {
+        None => {},
+        Some(Layout::Axload(name)) => load_layout(&sender, combo.track, name).await,
+        Some(Layout::Objects(objects)) => send_objects(&sender, combo.track, objects).await,
+    }
+
+    RaceDirectorMsg(DirectorMsg::SetupDone)
+}
+
 impl RaceDirector {
+    /// Cancel any in-flight track/layout setup task.
+    pub(super) fn cancel_layout_setup(&mut self) -> Effects<RaceDirectorMsg> {
+        self.changing_track = false;
+        self.pending_next = None;
+        if std::mem::take(&mut self.setting_up) {
+            Effects::new().cancel(SetupTask)
+        } else {
+            Effects::none()
+        }
+    }
+
+    /// Handle completion of the spawned layout-setup task.
+    pub(super) fn on_setup_done(&mut self, world: &World) -> Effects<RaceDirectorMsg> {
+        if !self.setting_up || self.phase != Phase::SettingUp || self.configured {
+            return Effects::none();
+        }
+        self.setting_up = false;
+        if let Some(next) = self.pending_next.take() {
+            self.current = Some(next);
+            self.configured = false;
+            return self.set_up(world);
+        }
+        match self.current.clone() {
+            Some(combo) => self.finish_setup(&combo),
+            None => Effects::none(),
+        }
+    }
+
+    /// Mark lobby setup complete, apply car restrictions/handicaps in sync
+    /// with `status().combo`, and prompt players for `/ready`.
+    fn finish_setup(&mut self, combo: &Combo) -> Effects<RaceDirectorMsg> {
+        let cancel = self.cancel_layout_setup();
+        self.configured = true;
+        self.set_up = Some(combo.clone());
+        tracing::info!(
+            track = %combo.track,
+            layout = ?combo.layout,
+            "lobby set up, waiting for /ready"
+        );
+        cancel
+            .packets(restrict_everyone(&combo.vehicles))
+            .message(READY, ConnectionId::ALL)
+    }
+
     /// Set up the lobby, or just prompt for `/ready` if it's done. While a
     /// combo loads, ask players to wait.
-    pub(super) fn set_up<M: Send + 'static>(&mut self, world: &World) -> Effects<M> {
+    pub(super) fn set_up(&mut self, world: &World) -> Effects<RaceDirectorMsg> {
         let combo = match &self.current {
-            Some(combo) if !self.loading => combo,
+            Some(combo) if !self.loading => combo.clone(),
             _ => return Effects::new().message(LOADING, ConnectionId::ALL),
         };
         if self.configured {
             return Effects::new().message(READY, ConnectionId::ALL);
         }
+        if world.track() == Some(combo.track) && self.setting_up {
+            return Effects::none();
+        }
         let time = (!combo.time.is_empty()).then(|| combo.time[self.rng.usize(..combo.time.len())]);
-        let (effects, done) = self.configure(combo, time, world);
-        self.configured = done;
+        let (effects, done) = self.configure(&combo, time, world);
         if done {
-            tracing::info!(track = %combo.track, "lobby set up, waiting for /ready");
-            self.set_up = Some(combo.clone());
-            effects.message(READY, ConnectionId::ALL)
+            effects.and(self.finish_setup(&combo))
         } else {
             effects
         }
     }
 
     /// Returns the packets and whether setup is complete. LFS changes track
-    /// asynchronously, so nothing else is sent until `TrackChanged`.
-    pub(super) fn configure<M: Send + 'static>(
-        &self,
+    /// asynchronously (waiting for `TrackChanged`), and any layout clear/load
+    /// runs in a spawned `tap`/`request` task so `/axload` waits for `/axclear`
+    /// and `"Track loaded (<TRACK>)"`.
+    pub(super) fn configure(
+        &mut self,
         combo: &Combo,
         time: Option<TimeOfDay>,
         world: &World,
-    ) -> (Effects<M>, bool) {
+    ) -> (Effects<RaceDirectorMsg>, bool) {
         if world.track() != Some(combo.track) {
-            tracing::info!(track = %combo.track, "changing track");
+            let cancel = self.cancel_layout_setup();
+            self.changing_track = true;
+            tracing::info!(
+                track = %combo.track,
+                layout = ?combo.layout,
+                "changing track"
+            );
             return (
-                Effects::new()
+                cancel
                     .packet(Mst::new("/clear"))
                     .packet(Mst::new(format!("/track {}", combo.track))),
                 false,
             );
         }
+
+        let just_changed_track = std::mem::take(&mut self.changing_track);
+        tracing::info!(
+            track = %combo.track,
+            layout = ?combo.layout,
+            "configuring lobby"
+        );
         if let Some(time) = time {
             tracing::info!(track = %combo.track, ?time, "time of day");
         }
         let effects = Effects::new()
+            .packet(Mst::new("/clear"))
             .packet(Mst::new(combo.laps.to_command()))
             .packet(Mst::new(format!("/wind {}", combo.wind)))
             .packet(Mst::new(combo.start.to_command()))
@@ -69,33 +397,64 @@ impl RaceDirector {
             } else {
                 "/mustpit no"
             }))
-            .packets(time.iter().flat_map(TimeOfDay::to_commands).map(Mst::new))
-            .packets(restrict_everyone(&combo.vehicles))
-            .packet(Mst::new("/axclear"));
-        let effects = match &combo.layout {
-            None => effects,
-            Some(Layout::Axload(name)) => effects
-                .message(
-                    "^3Setting up - loading layout, please wait...",
-                    ConnectionId::ALL,
-                )
-                .packet(Mst::new(format!("/axload {name}"))),
-            Some(Layout::Objects(objects)) => {
-                let chunks = objects.chunks(60);
-                let last = chunks.len().saturating_sub(1);
-                effects.packets(chunks.enumerate().map(|(index, chunk)| Axm {
-                    ucid: ConnectionId::LOCAL,
-                    flags: if index == last {
-                        PmoFlags::FILE_END
-                    } else {
-                        PmoFlags::empty()
-                    },
-                    action: PmoAction::AddObjects(chunk.to_vec()),
-                    ..Default::default()
-                }))
+            .packets(time.iter().flat_map(TimeOfDay::to_commands).map(Mst::new));
+
+        match &combo.layout {
+            None if !(just_changed_track && combo.track.is_open())
+                && is_empty_layout(world.layout()) =>
+            {
+                (effects.packet(Mst::new("/axclear")), true)
             },
+            Some(Layout::Axload(name))
+                if !just_changed_track && layout_matches(combo.track, world.layout(), name) =>
+            {
+                tracing::info!(
+                    track = %combo.track,
+                    layout = %name,
+                    "layout already loaded, skipping reload"
+                );
+                (effects, true)
+            },
+            _ => {
+                let effects = if combo.layout.is_some() {
+                    effects.message(
+                        "^3Setting up - loading layout, please wait...",
+                        ConnectionId::ALL,
+                    )
+                } else {
+                    effects
+                };
+                self.setting_up = true;
+                let combo = combo.clone();
+                (
+                    effects.keyed_connection_task(SetupTask, move |sender| {
+                        run_layout_setup(sender, combo, just_changed_track)
+                    }),
+                    false,
+                )
+            },
+        }
+    }
+
+    /// Spectate any player who joins the grid while lobby setup is still in
+    /// progress, so they cannot type `/ready` before the track/layout is ready.
+    pub(super) fn spec_join_during_setup(
+        &self,
+        input: &Input<RaceDirectorMsg>,
+        world: &World,
+    ) -> Effects<RaceDirectorMsg> {
+        if self.phase != Phase::SettingUp || self.configured || world.session().is_some() {
+            return Effects::none();
+        }
+        let Some(WorldEvent::PlayerJoined(joined)) = input.world() else {
+            return Effects::none();
         };
-        (effects, true)
+        let Some(conn) = world.connection(joined.info.ucid) else {
+            return Effects::none();
+        };
+        Effects::new()
+            .packet(conn.spec())
+            .message("^3Setting up - please wait...", joined.info.ucid)
     }
 
     /// Apply a mod vehicle's configured handicap via `Plh` when a player joins
@@ -284,9 +643,10 @@ mod tests {
             ..Default::default()
         };
         let _ = world.apply(&lobby.into());
-        let director = RaceDirector::new(combo.clone());
-        let (effects, done) = director.configure::<()>(&combo, None, &world);
-        assert!(done, "already on the track");
+        let mut director = RaceDirector::new(combo.clone());
+        director.current = Some(combo);
+        let effects = director.set_up(&world);
+        assert!(director.configured, "already on the track");
         let mut seen = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for packet in effects.packets_sent() {
             match packet {
@@ -398,7 +758,7 @@ mod tests {
             ..Default::default()
         };
         let _ = world.apply(&lobby.into());
-        let _ = director.set_up::<()>(&world);
+        let _ = director.set_up(&world);
         assert!(director.set_up.is_some());
 
         let mut join = |plid: u8, vehicle: Vehicle| -> Vec<Plh> {
@@ -487,5 +847,46 @@ mod tests {
         for want in ["/start reverse", "/mustpit yes"] {
             assert!(set.iter().any(|c| c == want), "{want}: {set:?}");
         }
+    }
+
+    #[test]
+    fn layout_matches_bare_and_track_prefixed_names() {
+        let ky1x: Track = "KY1X".parse().unwrap();
+        let target = "Lake Kyoto Loop V1.1";
+
+        assert!(layout_matches(ky1x, Some(target), target));
+        assert!(layout_matches(
+            ky1x,
+            Some("KY1X_Lake Kyoto Loop V1.1"),
+            target
+        ));
+        assert!(layout_matches(
+            ky1x,
+            Some("ky1x_lake kyoto loop v1.1"),
+            target
+        ));
+        assert!(layout_matches(
+            ky1x,
+            Some(target),
+            "KY1X_Lake Kyoto Loop V1.1"
+        ));
+
+        // 31-byte wire truncation (including `<TRACK>_` prefix).
+        let long = "Very Long Layout Name Indeed V2";
+        assert!(layout_matches(
+            ky1x,
+            Some("KY1X_Very Long Layout Name Inde"),
+            long
+        ));
+        assert!(!layout_matches(ky1x, Some("Mini"), "Mini Oval"));
+
+        assert!(!layout_matches(ky1x, None, target));
+        assert!(!layout_matches(ky1x, Some(""), target));
+        assert!(!layout_matches(ky1x, Some("KY1X_Mini Oval"), target));
+        assert!(!layout_matches(
+            ky1x,
+            Some("WE2X_Lake Kyoto Loop V1.1"),
+            target
+        ));
     }
 }

@@ -345,18 +345,14 @@ mod test {
     use super::*;
 
     #[test]
-    fn test_vehicle_setup_encoded_size() {
-        let mut buf = BytesMut::new();
-        let mut ctx = EncodeContext::new(&mut buf);
-        VehicleSetup::default().encode(&mut ctx).unwrap();
-        assert_eq!(buf.len(), 120);
-    }
-
-    #[test]
     #[allow(unused_imports)]
     fn test_digest_matches_set_file_payload() {
         use digest::Digest as _;
-        let setup = VehicleSetup::default();
+        // Distinct non-zero gear ratios so the [g7, FDR, g1..g6] reordering is actually exercised.
+        let setup = VehicleSetup {
+            gear_ratios: [100, 200, 300, 400, 500, 600, 700, 800],
+            ..VehicleSetup::default()
+        };
 
         // Encode in packet order then apply file gear order [g7, FDR, g1..g6].
         let mut buf = BytesMut::with_capacity(120);

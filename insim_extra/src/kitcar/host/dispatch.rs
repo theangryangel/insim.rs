@@ -13,7 +13,7 @@ use crate::{
         effects::Effect,
         service::{AnyMsg, Context, Input},
     },
-    timers,
+    timers::{self, Job},
     ui::Delivery,
     world::Applied,
 };
@@ -117,6 +117,18 @@ impl Loop {
                     if let Err(error) = self.connection.send(packet).await {
                         tracing::warn!(%error, "failed to send a packet from a service");
                     }
+                },
+                Effect::Request { key, packet, run } => {
+                    let future = run(self.connection.clone(), packet);
+                    self.slot_mut(target)
+                        .timers
+                        .run(Job::Task { key, future }, now);
+                },
+                Effect::ConnectionTask { key, run } => {
+                    let future = run(self.connection.clone());
+                    self.slot_mut(target)
+                        .timers
+                        .run(Job::Task { key, future }, now);
                 },
                 Effect::Job(job) => self.slot_mut(target).timers.run(job, now),
                 Effect::Send { ucid, key, msg } => {
