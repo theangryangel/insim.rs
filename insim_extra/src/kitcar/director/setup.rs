@@ -15,7 +15,7 @@ use insim::{
 };
 
 use super::{
-    Combo, ComboVehicle, DirectorMsg, LOADING, Layout, Phase, READY, RaceDirector, RaceDirectorMsg,
+    Combo, ComboVehicle, DirectorMsg, Layout, Phase, READY, RaceDirector, RaceDirectorMsg,
 };
 use crate::{
     commands::time::TimeOfDay,
@@ -288,7 +288,7 @@ async fn run_layout_setup(
 impl RaceDirector {
     /// Cancel any in-flight track/layout setup task.
     pub(super) fn cancel_layout_setup(&mut self) -> Effects<RaceDirectorMsg> {
-        self.changing_track = false;
+        self.changing_track = None;
         self.pending_next = None;
         if std::mem::take(&mut self.setting_up) {
             Effects::new().cancel(SetupTask)
@@ -305,8 +305,10 @@ impl RaceDirector {
         self.setting_up = false;
         if let Some(next) = self.pending_next.take() {
             self.current = Some(next);
-            self.configured = false;
-            return self.set_up(world);
+            return self.reconcile_lobby(world).unwrap_or_default();
+        }
+        if world.session().is_some() {
+            return Effects::none();
         }
         match self.current.clone() {
             Some(combo) => self.finish_setup(&combo),
@@ -330,16 +332,19 @@ impl RaceDirector {
             .message(READY, ConnectionId::ALL)
     }
 
-    /// Set up the lobby, or just prompt for `/ready` if it's done. While a
-    /// combo loads, ask players to wait.
+    /// Advance lobby setup once the combo and any pending track change are ready.
     pub(super) fn set_up(&mut self, world: &World) -> Effects<RaceDirectorMsg> {
-        let combo = match &self.current {
-            Some(combo) if !self.loading => combo.clone(),
-            _ => return Effects::new().message(LOADING, ConnectionId::ALL),
-        };
-        if self.configured {
-            return Effects::new().message(READY, ConnectionId::ALL);
+        if self.loading
+            || self.configured
+            || self
+                .changing_track
+                .is_some_and(|from| world.track() == Some(from))
+        {
+            return Effects::none();
         }
+        let Some(combo) = self.current.clone() else {
+            return Effects::none();
+        };
         if world.track() == Some(combo.track) && self.setting_up {
             return Effects::none();
         }
@@ -364,7 +369,7 @@ impl RaceDirector {
     ) -> (Effects<RaceDirectorMsg>, bool) {
         if world.track() != Some(combo.track) {
             let cancel = self.cancel_layout_setup();
-            self.changing_track = true;
+            self.changing_track = world.track();
             tracing::info!(
                 track = %combo.track,
                 layout = ?combo.layout,
@@ -378,7 +383,7 @@ impl RaceDirector {
             );
         }
 
-        let just_changed_track = std::mem::take(&mut self.changing_track);
+        let just_changed_track = self.changing_track.take().is_some();
         tracing::info!(
             track = %combo.track,
             layout = ?combo.layout,
@@ -560,7 +565,7 @@ fn restrict_everyone(vehicles: &[ComboVehicle]) -> Vec<insim::Packet> {
 mod tests {
     use insim::{
         Packet,
-        insim::{Ncn, RaceInProgress, RaceLaps, Sta},
+        insim::{RaceInProgress, RaceLaps, Sta},
     };
 
     use super::*;
@@ -584,13 +589,7 @@ mod tests {
             raceinprog: RaceInProgress::No,
             ..Default::default()
         };
-        let _ = feed(&mut world, &mut director, lobby.into());
-        let joined = Ncn {
-            ucid: ConnectionId(1),
-            uname: "driver".into(),
-            ..Default::default()
-        };
-        feed(&mut world, &mut director, joined.into()).0
+        feed(&mut world, &mut director, lobby.into()).0
     }
 
     #[test]
