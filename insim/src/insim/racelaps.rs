@@ -4,7 +4,7 @@ use bytes::{Buf, BufMut};
 use insim_core::{Decode, DecodeContext, Encode, EncodeContext};
 
 /// Handles the rules around how RaceLaps are described within Insim automatically for you.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum RaceLaps {
@@ -88,36 +88,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn untimed() {
-        let data = RaceLaps::Untimed;
-        assert_eq!(Into::<u8>::into(data), 255);
-    }
-
-    #[test]
-    fn as_practise() {
-        let data = RaceLaps::Practice;
-        assert_eq!(Into::<u8>::into(data), 0);
-    }
-
-    #[test]
-    fn as_simple_laps() {
-        assert_eq!(Into::<u8>::into(RaceLaps::Laps(1)), 1);
-        assert_eq!(1, Into::<u8>::into(RaceLaps::Laps(1)));
-
-        assert_eq!(Into::<u8>::into(RaceLaps::Laps(99)), 99);
-        assert_eq!(99, Into::<u8>::into(RaceLaps::Laps(99)));
-    }
-
-    #[test]
-    fn as_complex_laps() {
-        assert_eq!(Into::<u8>::into(RaceLaps::Laps(199)), 109);
-        assert_eq!(109, Into::<u8>::into(RaceLaps::Laps(199)));
-    }
-
-    #[test]
-    fn as_hours() {
-        assert_eq!(Into::<u8>::into(RaceLaps::Hours(1)), 191);
-        assert_eq!(191, Into::<u8>::into(RaceLaps::Hours(1)));
+    fn u8_wire_roundtrip() {
+        for (laps, wire) in [
+            (RaceLaps::Practice, 0),
+            (RaceLaps::Laps(1), 1),
+            (RaceLaps::Laps(99), 99),
+            (RaceLaps::Laps(190), 109),
+            (RaceLaps::Hours(1), 191),
+            (RaceLaps::Untimed, 255),
+        ] {
+            assert_eq!(u8::from(laps), wire);
+            assert_eq!(RaceLaps::from(wire), laps);
+        }
+        // Compressed laps round down to the nearest multiple of 10 on the wire.
+        assert_eq!(u8::from(RaceLaps::Laps(199)), 109);
     }
 
     #[test]

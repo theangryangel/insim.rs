@@ -5,8 +5,8 @@ use std::time::Instant;
 use insim::{
     Packet,
     core::track::Track,
-    identifiers::PlayerId,
-    insim::{Cnl, Fin, Mst, Ncn, Npl, Pll, RaceInProgress, RaceLaps, Rst, Sta},
+    identifiers::{PlayerId, RequestId},
+    insim::{Axi, Cnl, Fin, Mst, Ncn, Npl, Pll, RaceInProgress, RaceLaps, Rst, Sta},
 };
 
 use super::*;
@@ -30,8 +30,8 @@ pub(super) fn feed(
     let cx = Context::new(world, Instant::now());
     let mut commands = Vec::new();
     let mut transitions = Vec::new();
-    let inputs =
-        std::iter::once(Input::<()>::Packet(packet)).chain(events.into_iter().map(Input::World));
+    let inputs = std::iter::once(Input::<RaceDirectorMsg>::Packet(packet))
+        .chain(events.into_iter().map(Input::World));
     for input in inputs {
         let (effects, transition) = director.round(&input, &cx);
         commands.extend(effects.packets_sent().filter_map(|p| match p {
@@ -811,4 +811,130 @@ async fn each_combo_gets_its_own_number_of_races() {
     let _ = serve(&mut world, &mut director, lobby(bl1())).await;
     assert_eq!(director.status().races, Some((1, 2)));
     assert_eq!(director.combo().map(|c| c.track), Some(bl1()));
+}
+
+fn ky1x() -> Track {
+    "KY1X".parse().unwrap()
+}
+
+fn we2x() -> Track {
+    "WE2X".parse().unwrap()
+}
+
+fn axi(lname: Option<&str>, numo: u16) -> Input<RaceDirectorMsg> {
+    Input::Packet(
+        Axi {
+            reqi: RequestId(0),
+            numo,
+            lname: lname.map(str::to_owned),
+            ..Default::default()
+        }
+        .into(),
+    )
+}
+
+#[tokio::test]
+async fn skips_layout_task_when_layout_already_matches() {
+    let mini = Combo::untimed(ky1x()).layout(Layout::Axload("Mini Oval".into()));
+    let mut world = World::new();
+    let mut director = RaceDirector::new(mini);
+    let _ = serve(&mut world, &mut director, Input::Started).await;
+    let _ = serve(&mut world, &mut director, lobby(ky1x())).await;
+    let _ = serve(&mut world, &mut director, axi(Some("KY1X_Mini Oval"), 444)).await;
+
+    let first = serve(&mut world, &mut director, join()).await;
+    assert!(
+        !first
+            .commands
+            .iter()
+            .any(|c| c == "/axclear" || c.starts_with("/axload")),
+        "{first:?}"
+    );
+    assert!(first.chat.iter().any(|c| c.contains("/ready")));
+    assert!(director.status().ready);
+}
+
+#[tokio::test]
+async fn early_joins_are_specced_and_premature_race_starts_do_not_rotate() {
+    let mini = Combo::untimed(ky1x())
+        .layout(Layout::Axload("Mini Oval".into()))
+        .races(1);
+    let loop_v1 = Combo::untimed(ky1x())
+        .layout(Layout::Axload("Lake Kyoto Loop V1.1".into()))
+        .races(1);
+    let we2 = Combo::untimed(we2x()).races(1);
+    let mut world = World::new();
+    let mut director = RaceDirector::new(Cycle::new([mini, loop_v1, we2]));
+    let _ = serve(&mut world, &mut director, Input::Started).await;
+    let _ = serve(&mut world, &mut director, lobby(ky1x())).await;
+    let _ = serve(&mut world, &mut director, axi(Some("KY1X_Mini Oval"), 20)).await;
+    let _ = serve(&mut world, &mut director, join()).await;
+
+    // Race 1 ends -> rotates to Lake Kyoto Loop V1.1, clearing grid with /clear.
+    let _ = serve(&mut world, &mut director, start(ky1x())).await;
+    let setup = serve(&mut world, &mut director, lobby(ky1x())).await;
+    assert!(setup.commands.iter().any(|c| c == "/clear"), "{setup:?}");
+    assert!(!director.status().ready);
+
+    // Joining the grid while layout task runs gets /spec'd.
+    let npl = || {
+        Input::Packet(
+            Npl {
+                ucid: ConnectionId(1),
+                plid: PlayerId(1),
+                nump: 1,
+                ..Default::default()
+            }
+            .into(),
+        )
+    };
+    let early_join = serve(&mut world, &mut director, npl()).await;
+    assert_eq!(early_join.commands, ["/spec driver"]);
+
+    // Starting a race mid-setup sends /end, stays in SettingUp, and does not
+    // count as a finished race or rotate to WE2X when /end completes.
+    let early_start = serve(&mut world, &mut director, start(ky1x())).await;
+    assert_eq!(early_start.commands, ["/end"]);
+    assert_eq!(director.phase(), Phase::SettingUp);
+
+    let back = serve(&mut world, &mut director, lobby(ky1x())).await;
+    assert_eq!(director.combo().map(|c| c.track), Some(ky1x()));
+    assert!(back.chat.iter().all(|c| !c.contains("Next track")));
+
+    let done = serve(&mut world, &mut director, msg(DirectorMsg::SetupDone)).await;
+    assert!(done.chat.iter().any(|c| c.contains("/ready")));
+    assert!(director.status().ready);
+    assert!(
+        serve(&mut world, &mut director, npl())
+            .await
+            .commands
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn concurrent_rotate_is_ignored_and_next_defers_until_setup_done() {
+    let first = Combo::untimed(ky1x()).layout(Layout::Axload("Lake Kyoto Loop V1.1".into()));
+    let mut world = World::new();
+    let mut director = RaceDirector::new(Cycle::new([first, Combo::untimed(bl1())]));
+    let _ = serve(&mut world, &mut director, Input::Started).await;
+    let _ = serve(&mut world, &mut director, lobby(ky1x())).await;
+    let _ = serve(&mut world, &mut director, join()).await;
+    assert!(!director.status().ready);
+
+    // Rotate mid-setup is ignored.
+    let cx = Context::new(&world, Instant::now());
+    assert!(director.command(DirectorCommand::Rotate, &cx).is_empty());
+    assert_eq!(director.combo().map(|c| c.track), Some(ky1x()));
+
+    // Next(BL1) mid-setup queues BL1 without sending /track while LFS is busy.
+    let effects = director.command(DirectorCommand::Next(Combo::untimed(bl1())), &cx);
+    assert!(!effects.packets_sent().any(|p| matches!(p, Packet::Mst(_))));
+
+    // Once the in-flight layout task finishes, director switches to BL1.
+    let switched = serve(&mut world, &mut director, msg(DirectorMsg::SetupDone)).await;
+    assert_eq!(switched.commands, ["/clear", "/track BL1"]);
+    let _ = serve(&mut world, &mut director, lobby(bl1())).await;
+    assert!(director.status().ready);
+    assert_eq!(director.status().combo.map(|c| c.track), Some(bl1()));
 }

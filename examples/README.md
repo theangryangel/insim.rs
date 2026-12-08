@@ -12,6 +12,7 @@ Each example is setup as its own crate so its dependencies are clear.
 ## Catalog
 
 - `btn-clickid-mangled-mvp` - Minimal repro: update same ClickID from clickable to non-clickable.
+- `codepage-decode` - Decode decimal bytes using LFS codepage translation, without connecting to LFS.
 - `live-delta` - Live delta timing displayed with in-game buttons.
 - `marquee` - Layout objects and AXM packet tooling experiments.
 - `pth2svg` - Convert a LFS PTH file to an SVG.

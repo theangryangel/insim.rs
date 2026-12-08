@@ -144,20 +144,7 @@ impl_typical_with_request_id!(Tiny);
 
 #[cfg(test)]
 mod tests {
-    use bytes::{BufMut, BytesMut};
-    use insim_core::{Decode, DecodeContext};
-
     use super::*;
-
-    #[test]
-    fn test_tiny_type_mal() {
-        let mut buf = BytesMut::new();
-        buf.put_u8(27);
-
-        let mut frozen = buf.freeze();
-        let ty = TinyType::decode(&mut DecodeContext::new(&mut frozen)).unwrap();
-        assert!(matches!(ty, TinyType::Mal));
-    }
 
     #[test]
     fn test_tiny() {

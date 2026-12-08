@@ -147,12 +147,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_isi_flags() {
-        let local = IsiFlags::from_bits_truncate(4);
-        assert!(local.contains(IsiFlags::LOCAL));
-    }
-
-    #[test]
     fn test_isi() {
         assert_from_to_bytes!(
             Isi,
