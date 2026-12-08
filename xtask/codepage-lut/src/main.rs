@@ -19,6 +19,26 @@ const CODEPAGES: [(char, &Encoding); 10] = [
     ('K', encoding_rs::EUC_KR),
 ];
 
+/// Single-byte LFS code page overrides where LFS diverges from the WHATWG
+/// `encoding_rs` mappings.
+///
+/// Borrowed from <https://github.com/simbroadcasts/parse-lfs-message/tree/master/src/decoders>:
+/// - Japanese (`^J`, Shift-JIS): `0x5C` renders as `¥` (JIS X 0201 Roman) rather than `\`,
+///   and `0x80` renders as `€` (LFS Euro addition).
+/// - Traditional Chinese (`^H`, Big5): `0x80` renders as `€` (LFS Euro addition).
+/// - Korean (`^K`, EUC-KR): `0x5C` renders as `₩` (KS X 1001 Won sign) rather than `\`,
+///   and `0x80` renders as `€` (LFS Euro addition).
+///
+/// (`cp1252.ts` in `parse-lfs-message` is a Node >= 20 `TextDecoder` workaround and is not
+/// needed here because `encoding_rs::WINDOWS_1252` already maps `0x80..=0x9F` accurately.)
+const SINGLE_BYTE_OVERRIDES: &[(char, u8, char)] = &[
+    ('J', 0x5c, '¥'),
+    ('J', 0x80, '€'),
+    ('H', 0x80, '€'),
+    ('K', 0x5c, '₩'),
+    ('K', 0x80, '€'),
+];
+
 #[derive(Debug, Clone)]
 struct RangeMask {
     start: u32,
@@ -40,14 +60,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn encode_override(marker: char, ch: char) -> Option<u8> {
+    SINGLE_BYTE_OVERRIDES
+        .iter()
+        .find_map(|&(m, b, mapped)| (m == marker && mapped == ch).then_some(b))
+}
+
+fn is_encode_disallowed(marker: char, ch: char) -> bool {
+    SINGLE_BYTE_OVERRIDES
+        .iter()
+        .any(|&(m, b, mapped)| m == marker && b.is_ascii() && char::from(b) == ch && mapped != ch)
+}
+
 fn codepage_mask_for_char(ch: char) -> u16 {
     let mut buf = [0u8; 4];
     let s = ch.encode_utf8(&mut buf);
 
-    CODEPAGES.iter().enumerate().fold(0, |mask, (i, (_, enc))| {
-        let (_, _, had_errors) = enc.encode(s);
-        if !had_errors { mask | (1 << i) } else { mask }
-    })
+    CODEPAGES
+        .iter()
+        .enumerate()
+        .fold(0, |mask, (i, &(marker, enc))| {
+            if is_encode_disallowed(marker, ch) {
+                return mask;
+            }
+            if encode_override(marker, ch).is_some() {
+                return mask | (1 << i);
+            }
+            let (_, _, had_errors) = enc.encode(s);
+            if !had_errors { mask | (1 << i) } else { mask }
+        })
 }
 
 fn build_disjoint_ranges() -> Vec<RangeMask> {
@@ -109,10 +150,70 @@ fn emit_rust(ranges: &[RangeMask]) -> String {
         let idx = unique_masks.binary_search(&r.mask).unwrap();
         writeln!(out, "    ({}, {}, {}),", r.start, r.end, idx).unwrap();
     }
+    writeln!(out, "];\n").unwrap();
+
+    writeln!(
+        out,
+        "/// Single-byte LFS code page overrides where LFS diverges from WHATWG `encoding_rs`."
+    )
+    .unwrap();
+    writeln!(out, "///").unwrap();
+    writeln!(
+        out,
+        "/// Borrowed from <https://github.com/simbroadcasts/parse-lfs-message/tree/master/src/decoders>:"
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "/// - Japanese (`^J`, Shift-JIS): `0x5C` -> `¥` (JIS X 0201 Roman), `0x80` -> `€` (LFS Euro)."
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "/// - Traditional Chinese (`^H`, Big5): `0x80` -> `€` (LFS Euro)."
+    )
+    .unwrap();
+    writeln!(
+        out,
+        "/// - Korean (`^K`, EUC-KR): `0x5C` -> `₩` (KS X 1001 Won sign), `0x80` -> `€` (LFS Euro)."
+    )
+    .unwrap();
+    writeln!(out, "const SINGLE_BYTE_OVERRIDES: &[(char, u8, char)] = &[").unwrap();
+    for &(marker, byte, ch) in SINGLE_BYTE_OVERRIDES {
+        writeln!(out, "    ('{marker}', 0x{byte:02x}, '{ch}'),").unwrap();
+    }
     writeln!(out, "];").unwrap();
 
     out.push_str(
         "
+pub(super) fn decode_override(marker: char, byte: u8) -> Option<char> {
+    SINGLE_BYTE_OVERRIDES
+        .iter()
+        .find_map(|&(m, b, ch)| (m == marker && b == byte).then_some(ch))
+}
+
+pub(super) fn has_decode_overrides(marker: char) -> bool {
+    SINGLE_BYTE_OVERRIDES.iter().any(|&(m, _, _)| m == marker)
+}
+
+pub(super) fn encode_override(marker: char, ch: char) -> Option<u8> {
+    SINGLE_BYTE_OVERRIDES
+        .iter()
+        .find_map(|&(m, b, mapped)| (m == marker && mapped == ch).then_some(b))
+}
+
+pub(super) fn is_encode_disallowed(marker: char, ch: char) -> bool {
+    SINGLE_BYTE_OVERRIDES
+        .iter()
+        .any(|&(m, b, mapped)| m == marker && b.is_ascii() && char::from(b) == ch && mapped != ch)
+}
+
+pub(super) fn has_encode_disallowed(marker: char) -> bool {
+    SINGLE_BYTE_OVERRIDES
+        .iter()
+        .any(|&(m, b, mapped)| m == marker && b.is_ascii() && char::from(b) != mapped)
+}
+
 pub(super) fn lookup(ch: char) -> &'static [char] {
     let cp = ch as u32;
     CODEPAGE_RANGES

@@ -133,6 +133,70 @@ impl Codepage {
             Self::Korean => encoding_rs::EUC_KR,
         }
     }
+
+    /// Returns `true` if `byte` starts a 2-byte character in this code page.
+    ///
+    /// Used when applying single-byte LFS overrides so trail bytes inside valid
+    /// multi-byte characters (such as `0x5C` or `0x80` in Shift-JIS) are never
+    /// rewritten. Lead-byte ranges follow
+    /// <https://github.com/simbroadcasts/parse-lfs-message/tree/master/src/decoders>.
+    fn is_multibyte_lead(self, byte: u8) -> bool {
+        match self {
+            Self::Japanese => (0x81..=0x9f).contains(&byte) || (0xe0..=0xfc).contains(&byte),
+            Self::TraditionalChinese | Self::Korean => (0x81..=0xfe).contains(&byte),
+            _ => false,
+        }
+    }
+
+    fn decode(self, input: &[u8]) -> Cow<'_, str> {
+        let marker = char::from(self);
+        let has_override_byte = super::codepages_lut::has_decode_overrides(marker)
+            && input
+                .iter()
+                .any(|&b| super::codepages_lut::decode_override(marker, b).is_some());
+
+        if !has_override_byte {
+            if input.is_ascii() {
+                return Cow::Borrowed(
+                    str::from_utf8(input)
+                        .expect("we already checked if this was only ascii characters"),
+                );
+            }
+            let (cow, _, _) = self.encoding().decode(input);
+            return cow;
+        }
+
+        let encoding = self.encoding();
+        let mut result = String::with_capacity(input.len());
+        let mut chunk_start = 0;
+        let mut i = 0;
+
+        while i < input.len() {
+            if self.is_multibyte_lead(input[i]) && i + 1 < input.len() {
+                i += 2;
+                continue;
+            }
+
+            if let Some(ch) = super::codepages_lut::decode_override(marker, input[i]) {
+                if chunk_start < i {
+                    let (cow, _, _) = encoding.decode(&input[chunk_start..i]);
+                    result.push_str(&cow);
+                }
+                result.push(ch);
+                i += 1;
+                chunk_start = i;
+            } else {
+                i += 1;
+            }
+        }
+
+        if chunk_start < input.len() {
+            let (cow, _, _) = encoding.decode(&input[chunk_start..]);
+            result.push_str(&cow);
+        }
+
+        result.into()
+    }
 }
 
 const DEFAULT_CODEPAGE: Codepage = Codepage::Latin;
@@ -147,7 +211,14 @@ pub fn to_lossy_bytes(input: &'_ str) -> Cow<'_, [u8]> {
 /// Encode text using `codepage` as the initial encoding and the target of `^8` resets.
 /// Explicit code page markers are preserved and change the active encoding.
 pub fn to_lossy_bytes_with_codepage(input: &str, codepage: Codepage) -> Cow<'_, [u8]> {
-    if input.is_ascii() {
+    let initial_marker = char::from(codepage);
+    if input.is_ascii()
+        && !input.contains('^')
+        && (!super::codepages_lut::has_encode_disallowed(initial_marker)
+            || !input
+                .chars()
+                .any(|c| super::codepages_lut::is_encode_disallowed(initial_marker, c)))
+    {
         return input.as_bytes().into();
     }
     let mut output = Vec::with_capacity(input.len());
@@ -184,14 +255,20 @@ pub fn to_lossy_bytes_with_codepage(input: &str, codepage: Codepage) -> Cow<'_, 
 }
 
 fn encode_segment(input: &str, codepage: Codepage) -> Cow<'_, [u8]> {
-    if input.is_ascii() {
-        // all codepages share ascii values
-        // therefore if it's all ascii, we can just dump it.
+    let initial_marker = char::from(codepage);
+    if input.is_ascii()
+        && (!super::codepages_lut::has_encode_disallowed(initial_marker)
+            || !input
+                .chars()
+                .any(|c| super::codepages_lut::is_encode_disallowed(initial_marker, c)))
+    {
+        // All codepages share ASCII values except where LFS overrides a single byte
+        // (e.g. 0x5C in Japanese/Korean).
         return input.as_bytes().into();
     }
 
     let mut output = Vec::with_capacity(input.len());
-    let mut current_control = char::from(codepage);
+    let mut current_control = initial_marker;
     let mut current_encoding = codepage.encoding();
     let mut encoder = current_encoding.new_encoder();
 
@@ -201,10 +278,39 @@ fn encode_segment(input: &str, codepage: Codepage) -> Cow<'_, [u8]> {
     let mut dst = vec![0u8; input.len() * 2];
 
     while src_offset < input.len() {
+        let remaining = &input[src_offset..];
+        let special_offset = remaining.char_indices().find_map(|(idx, c)| {
+            (super::codepages_lut::encode_override(current_control, c).is_some()
+                || super::codepages_lut::is_encode_disallowed(current_control, c))
+            .then_some(idx)
+        });
+
+        if special_offset == Some(0) {
+            let c = remaining.chars().next().expect("remaining is non-empty");
+            src_offset += c.len_utf8();
+
+            if let Some(byte) = super::codepages_lut::encode_override(current_control, c) {
+                output.push(byte);
+                continue;
+            }
+
+            switch_and_encode_char(
+                c,
+                &mut output,
+                &mut current_control,
+                &mut current_encoding,
+                &mut encoder,
+            );
+            continue;
+        }
+
+        let chunk = match special_offset {
+            Some(end) => &remaining[..end],
+            None => remaining,
+        };
+
         let (res, src_read, dst_written) = encoder.encode_from_utf8_without_replacement(
-            &input[src_offset..],
-            &mut dst,
-            true, // we always have the full input
+            chunk, &mut dst, true, // we always have the full chunk
         );
 
         // push whatever was successfully encoded
@@ -212,41 +318,15 @@ fn encode_segment(input: &str, codepage: Codepage) -> Cow<'_, [u8]> {
         src_offset += src_read;
 
         match res {
-            encoding_rs::EncoderResult::InputEmpty => break,
+            encoding_rs::EncoderResult::InputEmpty => {},
             encoding_rs::EncoderResult::Unmappable(c) => {
-                let mut buf = [0u8; 4];
-                let char_as_bytes = c.encode_utf8(&mut buf);
-
-                let Some(&candidate_control) = super::codepages_lut::lookup(c)
-                    .iter()
-                    .find(|&&candidate| candidate != current_control)
-                else {
-                    // We found nothing, post the fallback character
-                    output.push(b'?');
-                    continue;
-                };
-
-                let candidate_encoding = Codepage::try_from(candidate_control)
-                    .expect("lookup table contains only code page markers")
-                    .encoding();
-                let (cow, _, error) = candidate_encoding.encode(char_as_bytes);
-
-                // Lookup table guarantees this, but be defensive in case of drift.
-                if error {
-                    output.push(b'?');
-                    continue;
-                }
-
-                // this one matched, push the control character and codepage
-                // control character
-                output.push(u8::lfs_control_char());
-                output.push(candidate_control as u8);
-                // then push the new character
-                output.extend_from_slice(&cow);
-                // switch the encoder to the new codepage for the remainder
-                current_control = candidate_control;
-                current_encoding = candidate_encoding;
-                encoder = current_encoding.new_encoder();
+                switch_and_encode_char(
+                    c,
+                    &mut output,
+                    &mut current_control,
+                    &mut current_encoding,
+                    &mut encoder,
+                );
             },
             encoding_rs::EncoderResult::OutputFull => {
                 // dst wasn't big enough resize and retry from the same offset
@@ -256,6 +336,54 @@ fn encode_segment(input: &str, codepage: Codepage) -> Cow<'_, [u8]> {
     }
 
     output.into()
+}
+
+fn switch_and_encode_char(
+    c: char,
+    output: &mut Vec<u8>,
+    current_control: &mut char,
+    current_encoding: &mut &'static encoding_rs::Encoding,
+    encoder: &mut encoding_rs::Encoder,
+) {
+    let Some(&candidate_control) = super::codepages_lut::lookup(c)
+        .iter()
+        .find(|&&candidate| candidate != *current_control)
+    else {
+        // We found nothing, post the fallback character
+        output.push(b'?');
+        return;
+    };
+
+    let candidate_encoding = Codepage::try_from(candidate_control)
+        .expect("lookup table contains only code page markers")
+        .encoding();
+
+    if let Some(byte) = super::codepages_lut::encode_override(candidate_control, c) {
+        output.push(u8::lfs_control_char());
+        output.push(candidate_control as u8);
+        output.push(byte);
+    } else {
+        let mut buf = [0u8; 4];
+        let char_as_bytes = c.encode_utf8(&mut buf);
+        let (cow, _, error) = candidate_encoding.encode(char_as_bytes);
+
+        // Lookup table guarantees this, but be defensive in case of drift.
+        if error {
+            output.push(b'?');
+            return;
+        }
+
+        // this one matched, push the control character and codepage
+        output.push(u8::lfs_control_char());
+        output.push(candidate_control as u8);
+        // then push the new character
+        output.extend_from_slice(&cow);
+    }
+
+    // switch the encoder to the new codepage for the remainder
+    *current_control = candidate_control;
+    *current_encoding = candidate_encoding;
+    *encoder = candidate_encoding.new_encoder();
 }
 
 /// Convert a InsimString into a native rust String, with potential lossy conversion from codepages
@@ -274,19 +402,9 @@ pub fn to_lossy_string_with_codepage(input: &[u8], codepage: Codepage) -> Cow<'_
         return "".into();
     }
 
-    let default_lfs_codepage = codepage.encoding();
-
     // fastest possible path - we have no *potential* control characters at all
     if !input.iter().any(|b| b.is_lfs_control_char()) {
-        if input.is_ascii() {
-            return Cow::Borrowed(
-                str::from_utf8(input)
-                    .expect("we already checked if this was only ascii characters"),
-            );
-        }
-
-        let (cow, _, _) = default_lfs_codepage.decode(input);
-        return cow;
+        return codepage.decode(input);
     }
 
     // slowest path
@@ -316,9 +434,8 @@ pub fn to_lossy_string_with_codepage(input: &[u8], codepage: Codepage) -> Cow<'_
     }
 
     if indices.is_empty() {
-        // no mappings at all, just encode it all as the default
-        let (cow, _encoding, _had_errors) = default_lfs_codepage.decode(input);
-        return cow;
+        // no mappings at all, just decode it all as the default
+        return codepage.decode(input);
     }
 
     // make sure we've got at least something in the indices
@@ -343,25 +460,23 @@ pub fn to_lossy_string_with_codepage(input: &[u8], codepage: Codepage) -> Cow<'_
         let range = &input[pair[0]..pair[1]];
 
         if range.len() < 2 {
-            let (cow, _encoding, _had_errors) = default_lfs_codepage.decode(range);
-            result.push_str(&cow);
+            result.push_str(&codepage.decode(range));
             continue;
         }
 
-        let codepage = if range[1] == b'8' {
+        let segment_codepage = if range[1] == b'8' {
             Some(codepage)
         } else {
             Codepage::try_from(char::from(range[1])).ok()
         };
-        match (range[0].is_lfs_control_char(), codepage) {
+        match (range[0].is_lfs_control_char(), segment_codepage) {
             (false, _) | (true, None) => {
                 // No control character
                 // OR
                 // Has a control character, but next character is not a codepage
                 // THEN
                 // fallback to default codepage and ensure we include the prefix
-                let (cow, _encoding, _had_errors) = default_lfs_codepage.decode(range);
-                result.push_str(&cow);
+                result.push_str(&codepage.decode(range));
             },
             (true, Some(mapping)) => {
                 // Has a control character and next character is a codepage
@@ -373,9 +488,8 @@ pub fn to_lossy_string_with_codepage(input: &[u8], codepage: Codepage) -> Cow<'_
                     result.push(range[1] as char);
                 }
 
-                // encode everything except the markers
-                let (cow, _encoding_used, _had_errors) = mapping.encoding().decode(&range[2..]);
-                result.push_str(&cow);
+                // decode everything except the markers
+                result.push_str(&mapping.decode(&range[2..]));
             },
         };
     }
@@ -598,5 +712,64 @@ mod tests {
     fn test_does_not_escape() {
         let raw = "| test | * : \\ / ? \" < > # ^";
         assert_eq!(to_lossy_bytes(raw), raw.as_bytes());
+    }
+
+    #[test]
+    fn single_byte_lfs_overrides_decode_and_encode() {
+        // Standalone single-byte overrides (including ASCII 0x5C in Japanese/Korean).
+        let cases: [(Codepage, &[u8], &str); 6] = [
+            (Codepage::Japanese, b"100\\", "100¥"),
+            (Codepage::Japanese, b"\x80", "€"),
+            (Codepage::Korean, b"100\\", "100₩"),
+            (Codepage::Korean, b"\x80", "€"),
+            (Codepage::TraditionalChinese, b"\x80", "€"),
+            (Codepage::Latin, b"100\\", "100\\"),
+        ];
+
+        for (codepage, wire, text) in cases {
+            assert_eq!(to_lossy_string_with_codepage(wire, codepage), text);
+            assert_eq!(to_lossy_bytes_with_codepage(text, codepage).as_ref(), wire);
+            let marked = [vec![b'^', char::from(codepage) as u8], wire.to_vec()].concat();
+            assert_eq!(to_lossy_string(&marked), text);
+        }
+    }
+
+    #[test]
+    fn shift_jis_trail_bytes_0x5c_and_0x80_are_not_overridden() {
+        // 0x81 0x5C = '―', 0x8C 0x5C = '圭', 0x81 0x80 = '÷', followed by standalone 0x5C ('¥') and 0x80 ('€').
+        let wire = b"\x81\x5c\x8c\x5c\x81\x80\x5c\x80";
+        assert_eq!(
+            to_lossy_string_with_codepage(wire, Codepage::Japanese),
+            "―圭÷¥€"
+        );
+        assert_eq!(
+            to_lossy_bytes_with_codepage("―圭÷¥€", Codepage::Japanese).as_ref(),
+            wire
+        );
+    }
+
+    #[test]
+    fn won_sign_and_backslash_round_trip_across_codepages() {
+        // Won sign is only representable via Korean's 0x5C override.
+        let won = to_lossy_bytes("₩");
+        assert_eq!(won.as_ref(), b"^K\x5c");
+        assert_eq!(to_lossy_string(&won), "₩");
+
+        // Literal backslash in Japanese/Korean must switch codepage so LFS does not render ¥/₩.
+        for codepage in [Codepage::Japanese, Codepage::Korean] {
+            let encoded = to_lossy_bytes_with_codepage("a\\b", codepage);
+            assert_eq!(encoded.as_ref(), b"a^L\\b");
+            assert_eq!(to_lossy_string_with_codepage(&encoded, codepage), "a\\b");
+        }
+
+        // Explicit ^J/^K marker followed by backslash in an otherwise ASCII string.
+        let marked = to_lossy_bytes("^J\\");
+        assert_eq!(marked.as_ref(), b"^J^L\\");
+        assert_eq!(to_lossy_string(&marked), "\\");
+
+        // Auto-switching into Japanese and then encoding a backslash.
+        let mixed = to_lossy_bytes("あ\\");
+        assert_eq!(mixed.as_ref(), b"^J\x82\xa0^L\\");
+        assert_eq!(to_lossy_string(&mixed), "あ\\");
     }
 }

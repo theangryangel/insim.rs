@@ -71,7 +71,9 @@ static CODEPAGE_MARKER_SETS: &[&[char]] = &[
 ];
 
 static CODEPAGE_RANGES: &[(u32, u32, usize)] = &[
-    (0, 127, 67),
+    (0, 91, 67),
+    (92, 92, 36),
+    (93, 127, 67),
     (128, 128, 22),
     (129, 129, 20),
     (130, 130, 0),
@@ -374,8 +376,10 @@ static CODEPAGE_RANGES: &[(u32, u32, usize)] = &[
     (8319, 8319, 38),
     (8320, 8320, 0),
     (8321, 8324, 38),
-    (8325, 8363, 0),
-    (8364, 8364, 61),
+    (8325, 8360, 0),
+    (8361, 8361, 38),
+    (8362, 8363, 0),
+    (8364, 8364, 67),
     (8365, 8450, 0),
     (8451, 8451, 62),
     (8452, 8452, 0),
@@ -14954,6 +14958,48 @@ static CODEPAGE_RANGES: &[(u32, u32, usize)] = &[
     (194726, 194726, 24),
     (194727, 1114111, 0),
 ];
+
+/// Single-byte LFS code page overrides where LFS diverges from WHATWG `encoding_rs`.
+///
+/// Borrowed from <https://github.com/simbroadcasts/parse-lfs-message/tree/master/src/decoders>:
+/// - Japanese (`^J`, Shift-JIS): `0x5C` -> `¥` (JIS X 0201 Roman), `0x80` -> `€` (LFS Euro).
+/// - Traditional Chinese (`^H`, Big5): `0x80` -> `€` (LFS Euro).
+/// - Korean (`^K`, EUC-KR): `0x5C` -> `₩` (KS X 1001 Won sign), `0x80` -> `€` (LFS Euro).
+const SINGLE_BYTE_OVERRIDES: &[(char, u8, char)] = &[
+    ('J', 0x5c, '¥'),
+    ('J', 0x80, '€'),
+    ('H', 0x80, '€'),
+    ('K', 0x5c, '₩'),
+    ('K', 0x80, '€'),
+];
+
+pub(super) fn decode_override(marker: char, byte: u8) -> Option<char> {
+    SINGLE_BYTE_OVERRIDES
+        .iter()
+        .find_map(|&(m, b, ch)| (m == marker && b == byte).then_some(ch))
+}
+
+pub(super) fn has_decode_overrides(marker: char) -> bool {
+    SINGLE_BYTE_OVERRIDES.iter().any(|&(m, _, _)| m == marker)
+}
+
+pub(super) fn encode_override(marker: char, ch: char) -> Option<u8> {
+    SINGLE_BYTE_OVERRIDES
+        .iter()
+        .find_map(|&(m, b, mapped)| (m == marker && mapped == ch).then_some(b))
+}
+
+pub(super) fn is_encode_disallowed(marker: char, ch: char) -> bool {
+    SINGLE_BYTE_OVERRIDES
+        .iter()
+        .any(|&(m, b, mapped)| m == marker && b.is_ascii() && char::from(b) == ch && mapped != ch)
+}
+
+pub(super) fn has_encode_disallowed(marker: char) -> bool {
+    SINGLE_BYTE_OVERRIDES
+        .iter()
+        .any(|&(m, b, mapped)| m == marker && b.is_ascii() && char::from(b) != mapped)
+}
 
 pub(super) fn lookup(ch: char) -> &'static [char] {
     let cp = ch as u32;
