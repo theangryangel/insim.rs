@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use super::control::ControlMarker;
+use super::control::CONTROL_CHAR;
 
 /// The effective display colour of an LFS text span.
 ///
@@ -203,13 +203,13 @@ pub fn spans(input: &str) -> impl Iterator<Item = (ColourCode, &str)> + '_ {
 
     std::iter::from_fn(move || {
         while let Some((idx, ch)) = iter.next() {
-            if !ch.is_lfs_control_char() {
+            if ch != CONTROL_CHAR {
                 continue;
             }
 
             match iter.peek() {
                 // ^^ (escaped control char)
-                Some(&(_, next)) if next.is_lfs_control_char() => {
+                Some(&(_, next)) if next == CONTROL_CHAR => {
                     // we consume the second caret so it isn't processed as a start.
                     // we do not update chunk_start, effectively keeping "^^" in the text.
                     let _ = iter.next();
@@ -254,7 +254,7 @@ pub fn spans(input: &str) -> impl Iterator<Item = (ColourCode, &str)> + '_ {
 /// distinguishable from real colour markers.
 /// Prefer the [`Colour::strip_colours`] trait function
 pub fn strip(input: &'_ str) -> Cow<'_, str> {
-    if !input.chars().any(|c| c.is_lfs_control_char()) {
+    if !input.contains(CONTROL_CHAR) {
         return Cow::Borrowed(input);
     }
 
@@ -264,21 +264,21 @@ pub fn strip(input: &'_ str) -> Cow<'_, str> {
     while let Some(i) = iter.next() {
         let j = iter.peek();
 
-        if i.is_lfs_control_char()
-            && let Some(k) = j
-            && k.is_lfs_control_char()
+        if i == CONTROL_CHAR
+            && let Some(&k) = j
+            && k == CONTROL_CHAR
         {
             // Special case, ignore escaped markers (AKA ^^)
             // If we don't do this now, and just fall through the next check, something like ^^1
             // wont be handled correctly!
 
             output.push(i);
-            output.push(*k);
+            output.push(k);
             let _ = iter.next();
             continue;
         }
 
-        if i.is_lfs_control_char()
+        if i == CONTROL_CHAR
             && let Some(k) = j
             && ColourMarker::try_from(*k).is_ok()
         {

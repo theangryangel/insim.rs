@@ -2,52 +2,45 @@
 
 use std::borrow::Cow;
 
-use super::{colours::ColourMarker, control::ControlMarker};
+use super::{colours::ColourMarker, control::CONTROL_CHAR};
 
-trait EscapeMarker {
-    fn try_lfs_escape(self) -> Option<char>;
-    fn try_lfs_unescape(self) -> Option<char>;
-}
-
-impl EscapeMarker for char {
-    fn try_lfs_unescape(self) -> Option<char> {
-        if self.is_lfs_control_char() {
-            return Some(char::lfs_control_char());
-        }
-
-        match self {
-            'v' => Some('|'),
-            'a' => Some('*'),
-            'c' => Some(':'),
-            'd' => Some('\\'),
-            's' => Some('/'),
-            'q' => Some('?'),
-            't' => Some('"'),
-            'l' => Some('<'),
-            'r' => Some('>'),
-            'h' => Some('#'),
-            _ => None,
-        }
+fn try_lfs_unescape(ch: char) -> Option<char> {
+    if ch == CONTROL_CHAR {
+        return Some(CONTROL_CHAR);
     }
 
-    fn try_lfs_escape(self) -> Option<char> {
-        if self.is_lfs_control_char() {
-            return Some(char::lfs_control_char());
-        }
+    match ch {
+        'v' => Some('|'),
+        'a' => Some('*'),
+        'c' => Some(':'),
+        'd' => Some('\\'),
+        's' => Some('/'),
+        'q' => Some('?'),
+        't' => Some('"'),
+        'l' => Some('<'),
+        'r' => Some('>'),
+        'h' => Some('#'),
+        _ => None,
+    }
+}
 
-        match self {
-            '|' => Some('v'),
-            '*' => Some('a'),
-            ':' => Some('c'),
-            '\\' => Some('d'),
-            '/' => Some('s'),
-            '?' => Some('q'),
-            '"' => Some('t'),
-            '<' => Some('l'),
-            '>' => Some('r'),
-            '#' => Some('h'),
-            _ => None,
-        }
+fn try_lfs_escape(ch: char) -> Option<char> {
+    if ch == CONTROL_CHAR {
+        return Some(CONTROL_CHAR);
+    }
+
+    match ch {
+        '|' => Some('v'),
+        '*' => Some('a'),
+        ':' => Some('c'),
+        '\\' => Some('d'),
+        '/' => Some('s'),
+        '?' => Some('q'),
+        '"' => Some('t'),
+        '<' => Some('l'),
+        '>' => Some('r'),
+        '#' => Some('h'),
+        _ => None,
     }
 }
 
@@ -80,7 +73,7 @@ impl<T: AsRef<str>> Escape for T {
 /// Prefer using the [`Escape::unescape`] trait function.
 pub fn unescape(input: &'_ str) -> Cow<'_, str> {
     // do we need to unescape?
-    if !input.chars().any(|c| c.is_lfs_control_char()) {
+    if !input.contains(CONTROL_CHAR) {
         return input.into();
     }
 
@@ -88,9 +81,9 @@ pub fn unescape(input: &'_ str) -> Cow<'_, str> {
     let mut chars = input.chars().peekable();
 
     while let Some(i) = chars.next() {
-        if i.is_lfs_control_char()
-            && let Some(j) = chars.peek()
-            && let Some(k) = j.try_lfs_unescape()
+        if i == CONTROL_CHAR
+            && let Some(&j) = chars.peek()
+            && let Some(k) = try_lfs_unescape(j)
         {
             output.push(k);
             let _ = chars.next(); // advance the iter
@@ -105,7 +98,7 @@ pub fn unescape(input: &'_ str) -> Cow<'_, str> {
 /// Unescape a string
 /// Prefer using the [`Escape::escape`] trait function.
 pub fn escape(input: &'_ str) -> Cow<'_, str> {
-    if !input.chars().any(|c| c.try_lfs_escape().is_some()) {
+    if !input.chars().any(|c| try_lfs_escape(c).is_some()) {
         return input.into();
     }
 
@@ -114,7 +107,7 @@ pub fn escape(input: &'_ str) -> Cow<'_, str> {
 
     while let Some(c) = chars.next() {
         // is the current char a marker? and do we have a follow up character?
-        if c.is_lfs_control_char()
+        if c == CONTROL_CHAR
             && let Some(d) = chars.peek()
             && ColourMarker::try_from(*d).is_ok()
             && let Some(d) = chars.next()
@@ -127,8 +120,8 @@ pub fn escape(input: &'_ str) -> Cow<'_, str> {
         }
 
         // do we have a character that needs escaping?
-        if let Some(d) = c.try_lfs_escape() {
-            output.push(char::lfs_control_char());
+        if let Some(d) = try_lfs_escape(c) {
+            output.push(CONTROL_CHAR);
             output.push(d);
             continue;
         }
