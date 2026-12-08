@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use insim::{
     Packet,
-    core::track::Track,
+    core::{track::Track, vehicle::Vehicle},
     identifiers::{PlayerId, RequestId},
     insim::{Axi, Cnl, Fin, Mst, Ncn, Npl, Pll, RaceInProgress, RaceLaps, Rst, Sta},
 };
@@ -50,7 +50,7 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
     let mut director = loaded(Combo::untimed(track));
 
     // The lobby, already on the right track.
-    let _ = feed(
+    let (mut commands, mut transitions) = feed(
         &mut world,
         &mut director,
         Sta {
@@ -60,7 +60,7 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
         }
         .into(),
     );
-    let (commands, transitions) = feed(
+    let (joined_commands, joined_transitions) = feed(
         &mut world,
         &mut director,
         Ncn {
@@ -70,6 +70,8 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
         }
         .into(),
     );
+    commands.extend(joined_commands);
+    transitions.extend(joined_transitions);
     assert_eq!(transitions, [Transition::SetupStarted]);
     assert!(commands.iter().any(|c| c == "/axclear"), "{commands:?}");
     assert!(!commands.iter().any(|c| c.starts_with("/track")));
@@ -102,10 +104,10 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
     assert_eq!(commands, ["/end"]);
     assert_eq!(director.phase(), Phase::Waiting);
     // A rotation picks the next track; once LFS is back in the lobby (after
-    // the /end), the next player to join triggers the change.
+    // the /end), setup starts even before another player joins.
     director.current = Some(Combo::untimed("BL1".parse().unwrap()));
     director.configured = false;
-    let _ = feed(
+    let (mut commands, _) = feed(
         &mut world,
         &mut director,
         Sta {
@@ -115,7 +117,7 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
         }
         .into(),
     );
-    let (commands, _) = feed(
+    let (joined, _) = feed(
         &mut world,
         &mut director,
         Ncn {
@@ -124,23 +126,34 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
         }
         .into(),
     );
+    commands.extend(joined);
     assert_eq!(commands, ["/clear", "/track BL1"]);
 }
 
 #[test]
 fn changes_track_first_and_waits_for_it_to_load() {
     let mut world = World::new();
-    let mut director = loaded(Combo::untimed("BL1".parse().unwrap()));
+    let mut director = loaded(Combo::untimed(bl1()));
     let _ = feed(
         &mut world,
         &mut director,
-        Sta {
-            track: "FE1X".parse().unwrap(),
+        Rst {
+            track: as1(),
             ..Default::default()
         }
         .into(),
     );
-    let (commands, transitions) = feed(
+    // This Sta emits both LobbyEntered and TrackChanged.
+    let (commands, _) = feed(
+        &mut world,
+        &mut director,
+        Sta {
+            track: fe1x(),
+            ..Default::default()
+        }
+        .into(),
+    );
+    let (joined_commands, joined_transitions) = feed(
         &mut world,
         &mut director,
         Ncn {
@@ -149,8 +162,22 @@ fn changes_track_first_and_waits_for_it_to_load() {
         }
         .into(),
     );
-    assert_eq!(transitions, [Transition::SetupStarted]);
     assert_eq!(commands, ["/clear", "/track BL1"]);
+    assert!(joined_commands.is_empty());
+    assert!(joined_transitions.is_empty());
+    assert!(!director.status().ready);
+
+    let (configured, _) = feed(
+        &mut world,
+        &mut director,
+        Sta {
+            track: bl1(),
+            ..Default::default()
+        }
+        .into(),
+    );
+    assert!(configured.iter().any(|c| c == "/axclear"));
+    assert!(director.status().ready);
 }
 
 #[test]
@@ -225,6 +252,7 @@ struct Seen {
     commands: Vec<String>,
     chat: Vec<String>,
     timers: usize,
+    packets: Vec<Packet>,
 }
 
 /// Pass `input` in as the host would: packets hit the world first, then
@@ -251,6 +279,7 @@ async fn serve(
             queue.push_back(Input::Msg(task.await));
         }
         for packet in effects.packets_sent() {
+            seen.packets.push(packet.clone());
             match packet {
                 Packet::Mst(Mst { msg, .. }) => seen.commands.push(msg.clone()),
                 Packet::Mtc(mtc) => seen.chat.push(mtc.text.clone()),
@@ -839,10 +868,10 @@ async fn skips_layout_task_when_layout_already_matches() {
     let mut world = World::new();
     let mut director = RaceDirector::new(mini);
     let _ = serve(&mut world, &mut director, Input::Started).await;
-    let _ = serve(&mut world, &mut director, lobby(ky1x())).await;
     let _ = serve(&mut world, &mut director, axi(Some("KY1X_Mini Oval"), 444)).await;
+    let first = serve(&mut world, &mut director, lobby(ky1x())).await;
 
-    let first = serve(&mut world, &mut director, join()).await;
+    let _ = serve(&mut world, &mut director, join()).await;
     assert!(
         !first
             .commands
@@ -866,8 +895,8 @@ async fn early_joins_are_specced_and_premature_race_starts_do_not_rotate() {
     let mut world = World::new();
     let mut director = RaceDirector::new(Cycle::new([mini, loop_v1, we2]));
     let _ = serve(&mut world, &mut director, Input::Started).await;
-    let _ = serve(&mut world, &mut director, lobby(ky1x())).await;
     let _ = serve(&mut world, &mut director, axi(Some("KY1X_Mini Oval"), 20)).await;
+    let _ = serve(&mut world, &mut director, lobby(ky1x())).await;
     let _ = serve(&mut world, &mut director, join()).await;
 
     // Race 1 ends -> rotates to Lake Kyoto Loop V1.1, clearing grid with /clear.
@@ -931,10 +960,211 @@ async fn concurrent_rotate_is_ignored_and_next_defers_until_setup_done() {
     let effects = director.command(DirectorCommand::Next(Combo::untimed(bl1())), &cx);
     assert!(!effects.packets_sent().any(|p| matches!(p, Packet::Mst(_))));
 
+    // The last driver leaving the lobby does not cancel setup or drop the queued combo.
+    let _ = serve(
+        &mut world,
+        &mut director,
+        Input::Packet(
+            Cnl {
+                ucid: ConnectionId(1),
+                ..Default::default()
+            }
+            .into(),
+        ),
+    )
+    .await;
+
     // Once the in-flight layout task finishes, director switches to BL1.
     let switched = serve(&mut world, &mut director, msg(DirectorMsg::SetupDone)).await;
     assert_eq!(switched.commands, ["/clear", "/track BL1"]);
     let _ = serve(&mut world, &mut director, lobby(bl1())).await;
     assert!(director.status().ready);
     assert_eq!(director.status().combo.map(|c| c.track), Some(bl1()));
+}
+
+/// Startup events may have been consumed before the director was installed.
+#[tokio::test]
+async fn startup_reconciles_lobbies_with_or_without_players() {
+    for occupied in [false, true] {
+        for vehicles in [
+            vec![insim::core::vehicle::Vehicle::Uf1],
+            vec![insim::core::vehicle::Vehicle::Mod(0x1D_FF72)],
+        ] {
+            let mut world = World::new();
+            let _ = world.apply(
+                &Sta {
+                    track: bl1(),
+                    raceinprog: RaceInProgress::No,
+                    ..Default::default()
+                }
+                .into(),
+            );
+            if occupied {
+                let _ = world.apply(
+                    &Ncn {
+                        ucid: ConnectionId(1),
+                        uname: "driver".into(),
+                        ..Default::default()
+                    }
+                    .into(),
+                );
+            }
+            let mut director = RaceDirector::new(Combo::untimed(bl1()).vehicles(vehicles.clone()));
+            let seen = serve(&mut world, &mut director, Input::Started).await;
+            assert!(director.status().ready);
+            let plcs: Vec<_> = seen
+                .packets
+                .iter()
+                .filter_map(|p| {
+                    if let Packet::Plc(plc) = p {
+                        Some(plc)
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            assert_eq!(plcs.len(), 1);
+            assert_eq!(plcs[0].ucid, ConnectionId::ALL);
+            assert_eq!(
+                plcs[0].cars.contains(&vehicles[0]),
+                matches!(vehicles[0], insim::core::vehicle::Vehicle::Uf1)
+            );
+            if matches!(vehicles[0], insim::core::vehicle::Vehicle::Mod(_)) {
+                assert!(seen.commands.iter().any(|c| c == "/allowmods yes"));
+                assert!(seen.commands.iter().any(|c| c == "/unapproved yes"));
+                assert!(
+                    seen.packets
+                        .iter()
+                        .any(|p| matches!(p, Packet::Mal(mal) if mal.contains(&vehicles[0])))
+                );
+            } else {
+                assert!(seen.commands.iter().any(|c| c == "/allowmods no"));
+                assert!(!seen.packets.iter().any(|p| matches!(p, Packet::Mal(_))));
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn startup_takeover_waits_for_lobby_before_applying_restrictions() {
+    let mut world = World::new();
+    let _ = world.apply(
+        &Ncn {
+            ucid: ConnectionId(1),
+            uname: "driver".into(),
+            ..Default::default()
+        }
+        .into(),
+    );
+    let _ = world.apply(
+        &Rst {
+            track: bl1(),
+            ..Default::default()
+        }
+        .into(),
+    );
+    let mut director =
+        RaceDirector::new(Combo::untimed(bl1()).vehicles([insim::core::vehicle::Vehicle::Uf1]));
+    let startup = serve(&mut world, &mut director, Input::Started).await;
+    assert_eq!(startup.commands, ["/end"]);
+    assert!(
+        !startup
+            .packets
+            .iter()
+            .any(|p| matches!(p, Packet::Plc(_) | Packet::Mal(_)))
+    );
+    assert!(director.status().combo.is_none());
+    let setup = serve(&mut world, &mut director, lobby(bl1())).await;
+    assert!(setup.commands.iter().any(|c| c == "/allowmods no"));
+    assert!(
+        setup
+            .packets
+            .iter()
+            .any(|p| matches!(p, Packet::Plc(plc) if plc.ucid == ConnectionId::ALL))
+    );
+    assert!(director.status().ready);
+}
+
+#[tokio::test]
+async fn loading_next_combo_keeps_running_sessions_restrictions() {
+    let (mut world, mut director) = two_racing(RaceDirector::new(Cycle::new([
+        Combo::untimed(fe1x()).vehicles([Vehicle::Uf1]),
+        Combo::untimed(bl1()).vehicles([Vehicle::Xfr]),
+    ])))
+    .await;
+    let cx = Context::new(&world, Instant::now());
+    let _ = director.load_next(cx.world());
+    let next = serve(
+        &mut world,
+        &mut director,
+        Input::Msg(RaceDirectorMsg(DirectorMsg::Loaded(Ok(Combo::untimed(
+            bl1(),
+        )
+        .vehicles([Vehicle::Xfr]))))),
+    )
+    .await;
+    assert!(world.session().is_some());
+    assert!(next.commands.is_empty());
+    assert!(
+        !next
+            .packets
+            .iter()
+            .any(|p| matches!(p, Packet::Plc(_) | Packet::Mal(_)))
+    );
+    assert_eq!(director.status().combo.unwrap().track, fe1x());
+}
+
+#[tokio::test]
+async fn a_rotation_configures_an_empty_lobby_on_the_same_track() {
+    let first = Combo::untimed(bl1()).vehicles([Vehicle::Uf1]);
+    let next = Combo::untimed(bl1()).vehicles([Vehicle::Xfr]);
+    let (mut world, mut director) =
+        ready(RaceDirector::new(Cycle::new([first, next])), bl1()).await;
+    let _ = serve(&mut world, &mut director, start(bl1())).await;
+
+    let cx = Context::new(&world, Instant::now());
+    let mut effects = director.command(DirectorCommand::Rotate, &cx);
+    let [load] = effects.take_tasks().try_into().ok().expect("one load");
+    let _ = serve(&mut world, &mut director, Input::Msg(load.await)).await;
+    let _ = serve(
+        &mut world,
+        &mut director,
+        Input::Packet(
+            Cnl {
+                ucid: ConnectionId(1),
+                ..Default::default()
+            }
+            .into(),
+        ),
+    )
+    .await;
+    assert_eq!(world.connection_count(), 0);
+
+    let setup = serve(&mut world, &mut director, lobby(bl1())).await;
+    assert!(setup.packets.iter().any(|p| matches!(
+        p,
+        Packet::Plc(plc) if plc.ucid == ConnectionId::ALL
+            && plc.cars.contains(&Vehicle::Xfr)
+            && !plc.cars.contains(&Vehicle::Uf1)
+    )));
+    assert!(director.status().ready);
+}
+
+#[tokio::test]
+async fn layout_completion_waits_for_the_lobby_if_a_session_started() {
+    let combo = Combo::untimed(ky1x()).layout(Layout::Axload("Mini Oval".into()));
+    let mut world = World::new();
+    let mut director = RaceDirector::new(combo);
+    let _ = serve(&mut world, &mut director, Input::Started).await;
+    let _ = serve(&mut world, &mut director, lobby(ky1x())).await;
+    let _ = serve(&mut world, &mut director, start(ky1x())).await;
+
+    let done = serve(&mut world, &mut director, msg(DirectorMsg::SetupDone)).await;
+    assert!(done.packets.is_empty());
+    assert!(director.status().combo.is_none());
+
+    let _ = serve(&mut world, &mut director, lobby(ky1x())).await;
+    let done = serve(&mut world, &mut director, msg(DirectorMsg::SetupDone)).await;
+    assert!(done.packets.iter().any(|p| matches!(p, Packet::Plc(_))));
+    assert!(director.status().ready);
 }
