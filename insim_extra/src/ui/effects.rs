@@ -140,7 +140,7 @@ impl<M: Send + 'static, O> Effects<M, O> {
     pub fn task(self, future: impl Future<Output = M> + Send + 'static) -> Self {
         self.job(Job::Task {
             key: None,
-            future: future.boxed(),
+            run: Box::new(|()| future.boxed()),
         })
     }
     /// Like [`task`](Self::task), replacing anything pending under the same
@@ -153,7 +153,7 @@ impl<M: Send + 'static, O> Effects<M, O> {
     ) -> Self {
         self.job(Job::Task {
             key: Some(Box::new(key)),
-            future: future.boxed(),
+            run: Box::new(|()| future.boxed()),
         })
     }
     /// Deliver each item of a stream as a message, until it ends or the
@@ -187,7 +187,7 @@ impl<M: Send + 'static, O> Effects<M, O> {
         let mut kept = Vec::new();
         for job in self.jobs.drain(..) {
             match job {
-                Job::Task { future, .. } => tasks.push(future),
+                Job::Task { run, .. } => tasks.push(run(())),
                 other => kept.push(other),
             }
         }

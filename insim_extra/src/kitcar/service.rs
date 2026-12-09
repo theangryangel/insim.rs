@@ -1,8 +1,12 @@
 //! [`Service`]: one update function over its own state.
 
-use std::{any::Any, collections::HashMap, time::Instant};
+use std::{
+    any::Any,
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
-use insim::{Packet, identifiers::ConnectionId};
+use insim::{Packet, identifiers::ConnectionId, net::Response};
 
 use crate::{
     kitcar::{director::RaceDirectorStatus, effects::Effects},
@@ -134,6 +138,39 @@ impl<'a> Context<'a> {
     /// deterministic.
     pub fn now(&self) -> Instant {
         self.now
+    }
+
+    /// Return an effect that sends a packet after this update.
+    pub fn packet<M: Send + 'static>(&self, packet: impl Into<Packet>) -> Effects<M> {
+        Effects::new().packet(packet)
+    }
+
+    /// Return an effect that sends a request and delivers the first reply as a message.
+    pub fn request<T: Response, M: Send + 'static>(
+        &self,
+        packet: impl Into<Packet>,
+        map: impl FnOnce(insim::Result<T>) -> M + Send + 'static,
+    ) -> Effects<M> {
+        Effects::new().request(packet, map)
+    }
+
+    /// Return an effect that collects replies until the default quiet period elapses.
+    pub fn request_all<T: Response, M: Send + 'static>(
+        &self,
+        packet: impl Into<Packet>,
+        map: impl FnOnce(insim::Result<Vec<T>>) -> M + Send + 'static,
+    ) -> Effects<M> {
+        Effects::new().request_all(packet, map)
+    }
+
+    /// Like [`Self::request_all`], with an explicit quiet period.
+    pub fn request_all_within<T: Response, M: Send + 'static>(
+        &self,
+        packet: impl Into<Packet>,
+        quiet: Duration,
+        map: impl FnOnce(insim::Result<Vec<T>>) -> M + Send + 'static,
+    ) -> Effects<M> {
+        Effects::new().request_all_within(packet, quiet, map)
     }
 }
 

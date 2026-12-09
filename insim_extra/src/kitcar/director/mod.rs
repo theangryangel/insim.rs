@@ -33,7 +33,7 @@ use std::{
 };
 
 pub use combo::{Combo, ComboVehicle, Extensions, Handicap, Layout, StartOrder};
-use insim::{core::track::Track, identifiers::ConnectionId, insim::Mst, net::Sender};
+use insim::{core::track::Track, identifiers::ConnectionId, insim::Mst};
 pub use rotation::{Cycle, Rotation, RotationError};
 
 use crate::{
@@ -153,8 +153,6 @@ const LOADING: &str = "^3Loading the next track, please wait...";
 /// [`World::connection_count`], which leaves out the server's own connection.
 pub struct RaceDirector {
     rotation: Box<dyn Rotation>,
-    /// Attached by the host before the director starts.
-    sender: Option<Sender>,
     /// `None` until the first combo loads.
     current: Option<Combo>,
     /// The combo last set up on the server, which may be older than `current`
@@ -191,7 +189,6 @@ impl RaceDirector {
     pub fn new(rotation: impl Rotation) -> Self {
         Self {
             rotation: Box::new(rotation),
-            sender: None,
             current: None,
             set_up: None,
             loading_combo: false,
@@ -201,11 +198,6 @@ impl RaceDirector {
             auto_restart: None,
             rng: fastrand::Rng::new(),
         }
-    }
-
-    pub(crate) fn with_sender(mut self, sender: Sender) -> Self {
-        self.sender = Some(sender);
-        self
     }
 
     /// Seed the random picks (a combo's time of day), for repeatable runs.
@@ -290,7 +282,7 @@ impl RaceDirector {
         tracing::info!("loading the next combo");
         self.loading_combo = true;
         let next = self.rotation.next(self.current.as_ref(), world);
-        Effects::new().keyed_task(Load, async move {
+        Effects::new().keyed_task(Load, move |_| async move {
             RaceDirectorMsg(DirectorMsg::Loaded(
                 next.await.map_err(|err| err.to_string()),
             ))
