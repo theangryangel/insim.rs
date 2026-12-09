@@ -10,6 +10,7 @@ use insim::{
 };
 
 use super::*;
+use crate::{kitcar::effects::Effect, timers::Job};
 
 /// A director whose combo has already loaded, to test the round alone.
 fn loaded(combo: Combo) -> RaceDirector {
@@ -19,38 +20,32 @@ fn loaded(combo: Combo) -> RaceDirector {
 }
 
 /// Apply a packet to the world, then pass it and its events on, as the host
-/// does. Returns the commands sent and transitions reported.
-pub(super) fn feed(
-    world: &mut World,
-    director: &mut RaceDirector,
-    packet: Packet,
-) -> (Vec<String>, Vec<Transition>) {
+/// does. Returns the commands sent.
+pub(super) fn feed(world: &mut World, director: &mut RaceDirector, packet: Packet) -> Vec<String> {
     let events = world.apply(&packet);
     let world = &*world;
     let cx = Context::new(world, Instant::now());
     let mut commands = Vec::new();
-    let mut transitions = Vec::new();
     let inputs = std::iter::once(Input::<RaceDirectorMsg>::Packet(packet))
         .chain(events.into_iter().map(Input::World));
     for input in inputs {
-        let (effects, transition) = director.round(&input, &cx);
+        let effects = director.update(input, &cx);
         commands.extend(effects.packets_sent().filter_map(|p| match p {
             Packet::Mst(Mst { msg, .. }) => Some(msg.clone()),
             _ => None,
         }));
-        transitions.extend(transition);
     }
-    (commands, transitions)
+    commands
 }
 
 #[test]
 fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
     let track: Track = "FE1X".parse().unwrap();
     let mut world = World::new();
-    let mut director = loaded(Combo::untimed(track));
+    let mut director = loaded(Combo::untimed(track).races(1));
 
     // The lobby, already on the right track.
-    let (mut commands, mut transitions) = feed(
+    let commands = feed(
         &mut world,
         &mut director,
         Sta {
@@ -60,7 +55,7 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
         }
         .into(),
     );
-    let (joined_commands, joined_transitions) = feed(
+    let _ = feed(
         &mut world,
         &mut director,
         Ncn {
@@ -70,15 +65,12 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
         }
         .into(),
     );
-    commands.extend(joined_commands);
-    transitions.extend(joined_transitions);
-    assert_eq!(transitions, [Transition::SetupStarted]);
     assert!(commands.iter().any(|c| c == "/axclear"), "{commands:?}");
     assert!(!commands.iter().any(|c| c.starts_with("/track")));
-    assert_eq!(director.phase(), Phase::SettingUp);
+    assert!(matches!(director.phase(), Phase::SettingUp(_)));
 
     // /ready starts the session.
-    let (_, transitions) = feed(
+    let _ = feed(
         &mut world,
         &mut director,
         Rst {
@@ -87,11 +79,10 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
         }
         .into(),
     );
-    assert_eq!(transitions, [Transition::Racing]);
-    assert!(director.racing());
+    assert!(director.in_session());
 
     // Everyone leaves mid-race: end it.
-    let (commands, transitions) = feed(
+    let commands = feed(
         &mut world,
         &mut director,
         Cnl {
@@ -100,14 +91,14 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
         }
         .into(),
     );
-    assert_eq!(transitions, [Transition::Ended { shortfall: true }]);
     assert_eq!(commands, ["/end"]);
-    assert_eq!(director.phase(), Phase::Waiting);
+    assert_eq!(director.status().races, Some((0, 1)));
+    assert!(matches!(director.phase(), Phase::Waiting));
     // A rotation picks the next track; once LFS is back in the lobby (after
     // the /end), setup starts even before another player joins.
     director.current = Some(Combo::untimed("BL1".parse().unwrap()));
     director.configured = false;
-    let (mut commands, _) = feed(
+    let commands = feed(
         &mut world,
         &mut director,
         Sta {
@@ -117,7 +108,7 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
         }
         .into(),
     );
-    let (joined, _) = feed(
+    let joined = feed(
         &mut world,
         &mut director,
         Ncn {
@@ -126,8 +117,8 @@ fn sets_up_in_the_lobby_then_races_and_ends_when_everyone_leaves() {
         }
         .into(),
     );
-    commands.extend(joined);
     assert_eq!(commands, ["/clear", "/track BL1"]);
+    assert!(joined.is_empty());
 }
 
 #[test]
@@ -144,7 +135,7 @@ fn changes_track_first_and_waits_for_it_to_load() {
         .into(),
     );
     // This Sta emits both LobbyEntered and TrackChanged.
-    let (commands, _) = feed(
+    let commands = feed(
         &mut world,
         &mut director,
         Sta {
@@ -153,7 +144,7 @@ fn changes_track_first_and_waits_for_it_to_load() {
         }
         .into(),
     );
-    let (joined_commands, joined_transitions) = feed(
+    let joined_commands = feed(
         &mut world,
         &mut director,
         Ncn {
@@ -164,10 +155,9 @@ fn changes_track_first_and_waits_for_it_to_load() {
     );
     assert_eq!(commands, ["/clear", "/track BL1"]);
     assert!(joined_commands.is_empty());
-    assert!(joined_transitions.is_empty());
     assert!(!director.status().ready);
 
-    let (configured, _) = feed(
+    let configured = feed(
         &mut world,
         &mut director,
         Sta {
@@ -184,7 +174,7 @@ fn changes_track_first_and_waits_for_it_to_load() {
 fn races_whoever_starts_the_session_and_restarts_end_one_round() {
     let track: Track = "FE1X".parse().unwrap();
     let mut world = World::new();
-    let mut director = loaded(Combo::untimed(track));
+    let mut director = loaded(Combo::untimed(track).races(3));
     let rst = || -> Packet {
         Rst {
             track,
@@ -212,20 +202,18 @@ fn races_whoever_starts_the_session_and_restarts_end_one_round() {
         }
         .into(),
     );
-    let (_, transitions) = feed(&mut world, &mut director, rst());
-    assert_eq!(transitions, [Transition::Racing]);
+    let _ = feed(&mut world, &mut director, rst());
+    assert!(director.in_session());
+    assert_eq!(director.status().races, Some((0, 3)));
 
     // An admin's /restart mid-race: that round ends and the next one races.
-    let (commands, transitions) = feed(&mut world, &mut director, rst());
-    assert_eq!(
-        transitions,
-        [Transition::Ended { shortfall: false }, Transition::Racing]
-    );
+    let commands = feed(&mut world, &mut director, rst());
+    assert_eq!(director.status().races, Some((1, 3)));
     assert!(commands.is_empty(), "{commands:?}");
-    assert!(director.racing());
+    assert!(director.in_session());
 
     // An admin's /end: back to the lobby, which is set up again.
-    let (_, transitions) = feed(
+    let _ = feed(
         &mut world,
         &mut director,
         Sta {
@@ -235,18 +223,11 @@ fn races_whoever_starts_the_session_and_restarts_end_one_round() {
         }
         .into(),
     );
-    assert_eq!(
-        transitions,
-        [
-            Transition::Ended { shortfall: false },
-            Transition::SetupStarted
-        ]
-    );
-    assert_eq!(director.phase(), Phase::SettingUp);
+    assert_eq!(director.status().races, Some((2, 3)));
+    assert!(director.status().ready);
 }
 
-/// What the service did, with tasks run to completion and their messages
-/// handled.
+/// What the director did, including messages from combo loads.
 #[derive(Debug, Default)]
 struct Seen {
     commands: Vec<String>,
@@ -256,7 +237,7 @@ struct Seen {
 }
 
 /// Pass `input` in as the host would: packets hit the world first, then
-/// their events. Tasks are awaited and their messages passed back in.
+/// their events. Run combo loads here. Tests drive layout completion explicitly.
 async fn serve(
     world: &mut World,
     director: &mut RaceDirector,
@@ -274,10 +255,7 @@ async fn serve(
     let mut seen = Seen::default();
     while let Some(input) = queue.pop_front() {
         let cx = Context::new(world, Instant::now());
-        let mut effects = director.update(input, &cx);
-        for task in effects.take_tasks() {
-            queue.push_back(Input::Msg(task.await));
-        }
+        let effects = director.update(input, &cx);
         for packet in effects.packets_sent() {
             seen.packets.push(packet.clone());
             match packet {
@@ -287,6 +265,16 @@ async fn serve(
             }
         }
         seen.timers += effects.timers().count();
+        for effect in effects.items {
+            if let Effect::Job(Job::Task {
+                key: Some(key),
+                future,
+            }) = effect
+                && key.same(&Load)
+            {
+                queue.push_back(Input::Msg(future.await));
+            }
+        }
     }
     seen
 }
@@ -334,7 +322,7 @@ async fn ready(director: RaceDirector, track: Track) -> (World, RaceDirector) {
     let _ = serve(&mut world, &mut director, Input::Started).await;
     let _ = serve(&mut world, &mut director, lobby(track)).await;
     let _ = serve(&mut world, &mut director, join()).await;
-    assert_eq!(director.phase(), Phase::SettingUp);
+    assert!(matches!(director.phase(), Phase::SettingUp(_)));
     (world, director)
 }
 
@@ -462,7 +450,7 @@ async fn a_failed_rotation_stays_on_the_current_combo() {
     );
     assert!(!ended.commands.iter().any(|c| c.starts_with("/track")));
     assert_eq!(director.combo().unwrap().track, fe1x());
-    assert_eq!(director.phase(), Phase::SettingUp);
+    assert!(matches!(director.phase(), Phase::SettingUp(_)));
 }
 
 #[tokio::test]
@@ -602,6 +590,12 @@ async fn auto_restart_stops_waiting_when_the_grace_period_ends() {
     let _ = serve(&mut world, &mut director, fin(1)).await;
     let up = serve(&mut world, &mut director, msg(DirectorMsg::GraceUp)).await;
     assert_eq!(up.commands, ["/restart"]);
+
+    // A driver finishes before LFS confirms the restart.
+    let late = serve(&mut world, &mut director, fin(2)).await;
+    assert!(late.chat.is_empty());
+    assert_eq!(late.timers, 0);
+    assert!(director.status().restart_at.is_none());
 }
 
 #[tokio::test]
@@ -731,7 +725,7 @@ async fn a_rotate_command_ends_the_race_and_moves_on() {
         })
         .collect();
     assert_eq!(commands, ["/end"]);
-    assert!(director.loading());
+    assert!(director.loading_combo());
 
     // A second request while it loads does nothing.
     assert!(director.command(DirectorCommand::Rotate, &cx).is_empty());
@@ -741,6 +735,9 @@ async fn a_rotate_command_ends_the_race_and_moves_on() {
     let loaded = serve(&mut world, &mut director, Input::Msg(load.await)).await;
     assert_eq!(loaded.chat, ["^3Next track: ^7BL1"]);
     assert_eq!(director.combo().map(|c| c.track), Some(bl1()));
+    // The combo has loaded, but LFS hasn't finished ending the session.
+    let cx = Context::new(&world, Instant::now());
+    assert!(director.command(DirectorCommand::Rotate, &cx).is_empty());
 }
 
 #[tokio::test]
@@ -814,9 +811,9 @@ async fn next_replaces_a_combo_still_loading() {
     let (world, mut director) = two_racing(RaceDirector::new(cycle())).await;
     let cx = Context::new(&world, Instant::now());
     let _ = director.command(DirectorCommand::Rotate, &cx);
-    assert!(director.loading());
+    assert!(director.loading_combo());
     let _ = director.command(DirectorCommand::Next(Combo::untimed(as1())), &cx);
-    assert!(!director.loading());
+    assert!(!director.loading_combo());
     assert_eq!(director.combo().map(|c| c.track), Some(as1()));
 }
 
@@ -920,13 +917,14 @@ async fn early_joins_are_specced_and_premature_race_starts_do_not_rotate() {
     let early_join = serve(&mut world, &mut director, npl()).await;
     assert_eq!(early_join.commands, ["/spec driver"]);
 
-    // Starting a race mid-setup sends /end, stays in SettingUp, and does not
-    // count as a finished race or rotate to WE2X when /end completes.
+    // Starting a race mid-setup sends /end, without counting it as a finished
+    // race or rotating to WE2X when LFS returns to the lobby.
     let early_start = serve(&mut world, &mut director, start(ky1x())).await;
     assert_eq!(early_start.commands, ["/end"]);
-    assert_eq!(director.phase(), Phase::SettingUp);
+    assert!(matches!(director.phase(), Phase::EndingSession));
 
     let back = serve(&mut world, &mut director, lobby(ky1x())).await;
+    assert!(matches!(director.phase(), Phase::SettingUp(_)));
     assert_eq!(director.combo().map(|c| c.track), Some(ky1x()));
     assert!(back.chat.iter().all(|c| !c.contains("Next track")));
 
