@@ -592,6 +592,7 @@ impl RaceDirector {
                     None => Effects::none(),
                 };
                 effects
+                    .and(self.restrict_new_connection(&input))
                     .and(self.spec_join_during_setup(&input, world))
                     .and(self.watch_finish(&input, cx))
                     .and(self.handicap_mod_join(&input))

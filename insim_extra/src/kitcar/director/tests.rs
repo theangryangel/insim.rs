@@ -1042,6 +1042,25 @@ async fn startup_reconciles_lobbies_with_or_without_players() {
                 assert!(seen.commands.iter().any(|c| c == "/allowmods no"));
                 assert!(!seen.packets.iter().any(|p| matches!(p, Packet::Mal(_))));
             }
+
+            let ucid = ConnectionId(2);
+            let reply = Ncn {
+                reqi: RequestId(42),
+                ucid: ConnectionId(3),
+                ..Default::default()
+            };
+            let replies = serve(&mut world, &mut director, Input::Packet(reply.into())).await;
+            assert!(!replies.packets.iter().any(|p| matches!(p, Packet::Plc(_))));
+
+            let ncn = Ncn {
+                ucid,
+                ..Default::default()
+            };
+            let join = serve(&mut world, &mut director, Input::Packet(ncn.into())).await;
+            assert!(matches!(
+                join.packets.as_slice(),
+                [Packet::Plc(plc)] if plc.ucid == ucid && plc.cars == plcs[0].cars
+            ));
         }
     }
 }
@@ -1113,6 +1132,15 @@ async fn loading_next_combo_keeps_running_sessions_restrictions() {
             .any(|p| matches!(p, Packet::Plc(_) | Packet::Mal(_)))
     );
     assert_eq!(director.status().combo.unwrap().track, fe1x());
+
+    let ucid = ConnectionId(3);
+    let ncn = Ncn {
+        ucid,
+        ..Default::default()
+    };
+    let join = serve(&mut world, &mut director, Input::Packet(ncn.into())).await;
+    assert!(matches!(join.packets.as_slice(), [Packet::Plc(plc)]
+        if plc.ucid == ucid && plc.cars.len() == 1 && plc.cars.contains(&Vehicle::Uf1)));
 }
 
 #[tokio::test]
