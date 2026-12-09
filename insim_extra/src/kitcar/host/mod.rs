@@ -22,6 +22,7 @@ use crate::{
         director::{DirectorCommand, RaceDirector},
         error::HostError,
         service::{AnyMsg, Context, ErasedService, Pools, Service, Typed},
+        task::TaskRequest,
     },
     timers::{self, JobId, Timers},
     ui::Delivery,
@@ -106,6 +107,7 @@ impl Host {
         let driver = tokio::spawn(driver);
         let (commands, command_rx) = mpsc::channel(16);
         let (results_tx, results_rx) = mpsc::unbounded_channel();
+        let (task_requests, task_request_rx) = mpsc::channel(CAPACITY);
         let host = Loop {
             connection: sender.clone(),
             receiver,
@@ -114,12 +116,13 @@ impl Host {
             commands: Vec::new(),
             services: Vec::new(),
             results_tx,
+            task_requests,
             next_id: 0,
             pools: Pools::new(),
             last_render: timers::now(),
         };
         let task = tokio::spawn(async move {
-            let result = host.run(command_rx, results_rx).await;
+            let result = host.run(command_rx, results_rx, task_request_rx).await;
             match driver.await {
                 Ok(Err(error)) => tracing::debug!(%error, "connection driver ended with an error"),
                 Ok(Ok(())) => {},
@@ -134,8 +137,8 @@ impl Host {
         }
     }
 
-    /// The connection, for work outside the dispatch loop. Clone it to give
-    /// a service access from an [`Effects::keyed_task`].
+    /// The connection, for work outside Kitcar. Kitcar tasks get InSim
+    /// access through their [`TaskContext`](crate::kitcar::TaskContext).
     pub fn sender(&self) -> &net::Sender {
         &self.sender
     }
@@ -169,7 +172,7 @@ impl Host {
         let (reply, started) = oneshot::channel();
         self.commands
             .send(Command::Direct {
-                director: Box::new(director.with_sender(self.sender.clone())),
+                director: Box::new(director),
                 reply,
             })
             .await
@@ -324,6 +327,7 @@ struct Loop {
     commands: Vec<DirectorCommand>,
     services: Vec<Running>,
     results_tx: mpsc::UnboundedSender<Fired>,
+    task_requests: mpsc::Sender<TaskRequest>,
     next_id: u64,
     pools: Pools,
     last_render: Instant,

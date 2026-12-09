@@ -80,7 +80,7 @@ impl Cancel {
 }
 
 /// One piece of work an owner asked for.
-pub(crate) enum Job<M> {
+pub(crate) enum Job<M, C = ()> {
     Once {
         key: Option<Box<dyn TimerKey>>,
         when: When,
@@ -93,13 +93,13 @@ pub(crate) enum Job<M> {
     },
     Task {
         key: Option<Box<dyn TimerKey>>,
-        future: BoxFuture<'static, M>,
+        run: Box<dyn FnOnce(C) -> BoxFuture<'static, M> + Send>,
     },
     Stream(BoxStream<'static, M>),
     Cancel(Cancel),
 }
 
-impl<M> fmt::Debug for Job<M> {
+impl<M, C> fmt::Debug for Job<M, C> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Once { key, when, .. } => f.debug_tuple("Once").field(key).field(when).finish(),
@@ -113,9 +113,9 @@ impl<M> fmt::Debug for Job<M> {
     }
 }
 
-impl<M: Send + 'static> Job<M> {
+impl<M: Send + 'static, C: 'static> Job<M, C> {
     /// Convert the messages this job produces.
-    pub(crate) fn map<N: Send + 'static>(self, f: Arc<dyn Fn(M) -> N + Send + Sync>) -> Job<N> {
+    pub(crate) fn map<N: Send + 'static>(self, f: Arc<dyn Fn(M) -> N + Send + Sync>) -> Job<N, C> {
         match self {
             Self::Once { key, when, msg } => Job::Once {
                 key,
@@ -127,9 +127,9 @@ impl<M: Send + 'static> Job<M> {
                 period,
                 make: Arc::new(move || f(make())),
             },
-            Self::Task { key, future } => Job::Task {
+            Self::Task { key, run } => Job::Task {
                 key,
-                future: future.map(move |msg| f(msg)).boxed(),
+                run: Box::new(move |cx| run(cx).map(move |msg| f(msg)).boxed()),
             },
             Self::Stream(stream) => Job::Stream(stream.map(move |msg| f(msg)).boxed()),
             Self::Cancel(cancel) => Job::Cancel(cancel),
@@ -194,6 +194,16 @@ impl<M: Send + 'static> Timers<M> {
 
     /// Start `job`. Needs a Tokio runtime. `now` resolves relative delays.
     pub(crate) fn run(&mut self, job: Job<M>, now: Instant) {
+        self.run_with(job, now, |_| ());
+    }
+
+    /// Start a job, supplying a context bound to its ID if it is a task.
+    pub(crate) fn run_with<C: Send + 'static>(
+        &mut self,
+        job: Job<M, C>,
+        now: Instant,
+        context: impl FnOnce(JobId) -> C,
+    ) {
         let id = next_id();
         let sink = self.sink.clone();
         let (key, repeats, handle) = match job {
@@ -226,9 +236,10 @@ impl<M: Send + 'static> Timers<M> {
                 });
                 (Some(key), true, handle)
             },
-            Job::Task { key, future } => {
+            Job::Task { key, run } => {
+                let cx = context(id);
                 let handle = tokio::spawn(async move {
-                    let _ = sink(id, future.await);
+                    let _ = sink(id, run(cx).await);
                 });
                 (key, false, handle)
             },
@@ -259,6 +270,11 @@ impl<M: Send + 'static> Timers<M> {
             handle: handle.abort_handle(),
             repeats,
         });
+    }
+
+    /// Whether this run still belongs to the owner, without consuming its result.
+    pub(crate) fn contains(&self, id: JobId) -> bool {
+        self.entries.iter().any(|entry| entry.id == id)
     }
 
     fn cancel(&mut self, cancel: &Cancel) {
@@ -394,7 +410,7 @@ mod tests {
         timers.run(
             Job::Task {
                 key: None,
-                future: async { "loaded" }.boxed(),
+                run: Box::new(|()| async { "loaded" }.boxed()),
             },
             now(),
         );
@@ -406,11 +422,13 @@ mod tests {
         timers.run(
             Job::Task {
                 key: None,
-                future: async {
-                    tokio::time::sleep(ms(10)).await;
-                    "never"
-                }
-                .boxed(),
+                run: Box::new(|()| {
+                    async {
+                        tokio::time::sleep(ms(10)).await;
+                        "never"
+                    }
+                    .boxed()
+                }),
             },
             now(),
         );

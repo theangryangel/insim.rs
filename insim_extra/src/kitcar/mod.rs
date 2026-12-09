@@ -77,7 +77,9 @@ pub mod host;
 pub mod input;
 pub mod service;
 pub mod services;
+pub mod task;
 
 pub use effects::Effects;
 pub use host::Host;
 pub use service::{Context, Input, Service};
+pub use task::TaskContext;

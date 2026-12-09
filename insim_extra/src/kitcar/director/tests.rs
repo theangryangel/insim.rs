@@ -10,7 +10,10 @@ use insim::{
 };
 
 use super::*;
-use crate::{kitcar::effects::Effect, timers::Job};
+use crate::{
+    kitcar::{TaskContext, effects::Effect},
+    timers::Job,
+};
 
 /// A director whose combo has already loaded, to test the round alone.
 fn loaded(combo: Combo) -> RaceDirector {
@@ -268,11 +271,11 @@ async fn serve(
         for effect in effects.items {
             if let Effect::Job(Job::Task {
                 key: Some(key),
-                future,
+                run,
             }) = effect
                 && key.same(&Load)
             {
-                queue.push_back(Input::Msg(future.await));
+                queue.push_back(Input::Msg(run(TaskContext::detached()).await));
             }
         }
     }

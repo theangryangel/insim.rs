@@ -8,7 +8,7 @@ use insim::Packet;
 use super::{Loop, Target, context};
 use crate::{
     kitcar::{
-        Effects,
+        Effects, TaskContext,
         director::RaceDirectorMsg,
         effects::Effect,
         service::{AnyMsg, Context, Input},
@@ -119,12 +119,16 @@ impl Loop {
                     }
                 },
                 Effect::Request { key, packet, run } => {
-                    let future = run(self.connection.clone(), packet);
-                    self.slot_mut(target)
-                        .timers
-                        .run(Job::Task { key, future }, now);
+                    self.run_job(
+                        target,
+                        Job::Task {
+                            key,
+                            run: Box::new(move |cx| run(cx, packet)),
+                        },
+                        now,
+                    );
                 },
-                Effect::Job(job) => self.slot_mut(target).timers.run(job, now),
+                Effect::Job(job) => self.run_job(target, job, now),
                 Effect::Send { ucid, key, msg } => {
                     // The director has no view, so nothing to send to.
                     let Target::Service(index) = target else {
@@ -143,5 +147,13 @@ impl Loop {
                 Effect::Director(command) => self.commands.push(command),
             }
         }
+    }
+
+    fn run_job(&mut self, target: Target, job: Job<AnyMsg, TaskContext>, now: Instant) {
+        let requests = self.task_requests.clone();
+        let slot = self.slot_mut(target);
+        let owner = slot.id;
+        slot.timers
+            .run_with(job, now, |job| TaskContext::new(owner, job, requests));
     }
 }

@@ -11,7 +11,7 @@ use insim::{
         Axi, Axm, Hcp, Mal, Mso, MsoUserType, Mst, PlayerHandicap, PlayerHandicapFlags, Plc,
         PlcAllowedCarsSet, Plh, PmoAction, PmoFlags, Tiny, TinyType,
     },
-    net::{Policy, Sender},
+    net::Policy,
 };
 
 use super::{
@@ -20,7 +20,7 @@ use super::{
 };
 use crate::{
     commands::time::TimeOfDay,
-    kitcar::{Effects, Input},
+    kitcar::{Effects, Input, TaskContext},
     world::{World, WorldEvent},
 };
 
@@ -97,7 +97,7 @@ fn is_system_mso(packet: &Packet, needle: &str) -> bool {
 
 /// Wait for LFS's `"Track loaded ("` system message so subsequent `/axclear`
 /// and `/axload` commands are not rejected with `"Host is loading track"`.
-async fn wait_for_track_loaded(sender: &Sender, timeout: Duration) {
+async fn wait_for_track_loaded(sender: &TaskContext, timeout: Duration) {
     let Ok(mut tap) = sender
         .tap(|p| is_system_mso(p, "Track loaded ("), Policy::Once)
         .await
@@ -111,7 +111,7 @@ async fn wait_for_track_loaded(sender: &Sender, timeout: Duration) {
 
 /// Send `/axclear` and wait for `Tiny::Axc` or an empty `Axi` reply (retrying
 /// after `"Track loaded ("` if LFS replies `"Host is loading track"`).
-async fn clear_layout(sender: &Sender, track: Track) {
+async fn clear_layout(sender: &TaskContext, track: Track) {
     for attempt in 0..=MAX_LAYOUT_RETRIES {
         let Ok(mut tap) = sender
             .tap(
@@ -191,7 +191,7 @@ async fn clear_layout(sender: &Sender, track: Track) {
 
 /// Send `/axload <name>` and wait for LFS's `"Track loaded (<TRACK>)"` system
 /// message (not `Axi`, which updates with partial `numo` while still loading).
-async fn load_layout(sender: &Sender, track: Track, name: &str) {
+async fn load_layout(sender: &TaskContext, track: Track, name: &str) {
     let loaded_marker = format!("Track loaded ({})", track.code());
     for attempt in 0..=MAX_LAYOUT_RETRIES {
         tracing::info!(%track, layout = %name, "loading layout");
@@ -230,7 +230,7 @@ async fn load_layout(sender: &Sender, track: Track, name: &str) {
     }
 }
 
-async fn send_objects(sender: &Sender, track: Track, objects: &[ObjectInfo]) {
+async fn send_objects(sender: &TaskContext, track: Track, objects: &[ObjectInfo]) {
     tracing::info!(%track, objects = objects.len(), "sending layout objects");
     let chunks = objects.chunks(60);
     let last = chunks.len().saturating_sub(1);
@@ -252,9 +252,9 @@ async fn send_objects(sender: &Sender, track: Track, objects: &[ObjectInfo]) {
 }
 
 /// Sequence track-load settling, `/axclear`, and `/axload` / `Axm` off the
-/// dispatch loop using `Sender::tap` and `Sender::request`.
+/// dispatch loop using `TaskContext::tap` and `TaskContext::request`.
 async fn run_layout_setup(
-    sender: Sender,
+    sender: TaskContext,
     combo: Combo,
     just_changed_track: bool,
 ) -> RaceDirectorMsg {
@@ -422,11 +422,8 @@ impl RaceDirector {
                 };
                 self.phase = Phase::SettingUp(SetupStep::LoadingLayout { pending_next: None });
                 let combo = combo.clone();
-                let sender = self.sender.clone();
-                effects.keyed_task(SetupTask, async move {
-                    let sender =
-                        sender.expect("the host attaches a sender before starting the director");
-                    run_layout_setup(sender, combo, just_changed_track).await
+                effects.keyed_task(SetupTask, move |cx| {
+                    run_layout_setup(cx, combo, just_changed_track)
                 })
             },
         }

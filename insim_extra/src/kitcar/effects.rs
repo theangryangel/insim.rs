@@ -13,21 +13,17 @@ use std::{
 };
 
 use futures::{FutureExt, Stream, StreamExt, future::BoxFuture};
-use insim::{
-    Packet,
-    identifiers::ConnectionId,
-    insim::Mtc,
-    net::{Response, Sender},
-};
+use insim::{Packet, identifiers::ConnectionId, insim::Mtc, net::Response};
 
 pub use crate::timers::TimerKey;
 use crate::{
-    kitcar::director::DirectorCommand,
+    kitcar::{TaskContext, director::DirectorCommand},
     timers::{Cancel, Job, When},
     ui::Key,
 };
 
-pub(crate) type RequestRunner<M> = Box<dyn FnOnce(Sender, Packet) -> BoxFuture<'static, M> + Send>;
+pub(crate) type RequestRunner<M> =
+    Box<dyn FnOnce(TaskContext, Packet) -> BoxFuture<'static, M> + Send>;
 
 pub(crate) enum Effect<M> {
     Packet(Packet),
@@ -36,7 +32,7 @@ pub(crate) enum Effect<M> {
         packet: Packet,
         run: RequestRunner<M>,
     },
-    Job(Job<M>),
+    Job(Job<M, TaskContext>),
     Send {
         ucid: Option<ConnectionId>,
         key: Box<dyn Key>,
@@ -54,7 +50,7 @@ pub(crate) enum Effect<M> {
 /// Effects::new()
 ///     .message("Run started!", ucid)
 ///     .schedule(Boom(plid), deadline, Msg::Boom(plid))
-///     .task(async move { Msg::Standings(board.standings().await) })
+///     .task(move |_| async move { Msg::Standings(board.standings().await) })
 /// ```
 #[must_use = "effects do nothing unless returned to the runtime"]
 pub struct Effects<M> {
@@ -199,7 +195,7 @@ impl<M: Send + 'static> Effects<M> {
         self,
         key: Option<Box<dyn TimerKey>>,
         packet: Packet,
-        run: impl FnOnce(Sender, Packet) -> BoxFuture<'static, M> + Send + 'static,
+        run: impl FnOnce(TaskContext, Packet) -> BoxFuture<'static, M> + Send + 'static,
     ) -> Self {
         self.push(Effect::Request {
             key,
@@ -208,7 +204,7 @@ impl<M: Send + 'static> Effects<M> {
         })
     }
 
-    fn job(self, job: Job<M>) -> Self {
+    fn job(self, job: Job<M, TaskContext>) -> Self {
         self.push(Effect::Job(job))
     }
 
@@ -267,31 +263,34 @@ impl<M: Send + 'static> Effects<M> {
         self.job(Job::Cancel(Cancel::Type(TypeId::of::<K>())))
     }
 
-    /// Run a future off the dispatch loop and deliver its output as a message.
-    /// For database and network work. Aborted if the service stops first.
-    pub fn task(self, future: impl Future<Output = M> + Send + 'static) -> Self {
+    /// Spawn a future with a [`TaskContext`] and deliver its output as an
+    /// [`Input::Msg`](crate::kitcar::Input::Msg). Ignore the context for work
+    /// that does not need InSim. The host aborts the task if its service stops.
+    pub fn task<F, Fut>(self, run: F) -> Self
+    where
+        F: FnOnce(TaskContext) -> Fut + Send + 'static,
+        Fut: Future<Output = M> + Send + 'static,
+    {
         self.job(Job::Task {
             key: None,
-            future: future.boxed(),
+            run: Box::new(|cx| run(cx).boxed()),
         })
     }
-    /// Spawn a future off the dispatch loop and deliver its result as an
-    /// [`Input::Msg`](crate::kitcar::Input::Msg). This replaces any pending work
-    /// under the same key. Replaced work is aborted and its result is discarded.
+    /// Like [`task`](Self::task), replacing any work pending under the same
+    /// key. The host aborts replaced work and discards its result.
     ///
-    /// For a multi-step InSim workflow, capture a clone of
-    /// [`Host::sender`](crate::kitcar::Host::sender) in the future. To wait for
-    /// an uncorrelated reply, register the tap and then send the command in
-    /// the same future. LFS can still act on packets sent before cancellation.
+    /// For an uncorrelated reply, use the [`TaskContext`] to register a tap
+    /// and then send the command. LFS can still act on packets sent before
+    /// cancellation.
     #[doc(alias = "spawned")]
-    pub fn keyed_task(
-        self,
-        key: impl TimerKey,
-        future: impl Future<Output = M> + Send + 'static,
-    ) -> Self {
+    pub fn keyed_task<F, Fut>(self, key: impl TimerKey, run: F) -> Self
+    where
+        F: FnOnce(TaskContext) -> Fut + Send + 'static,
+        Fut: Future<Output = M> + Send + 'static,
+    {
         self.job(Job::Task {
             key: Some(Box::new(key)),
-            future: future.boxed(),
+            run: Box::new(|cx| run(cx).boxed()),
         })
     }
     /// Deliver each item of a stream as a message. Dropped when the service
@@ -392,14 +391,14 @@ impl<M: Send + 'static> Effects<M> {
         })
     }
     /// Take the tasks out to run by hand. For tests: await each and pass its
-    /// message back to `update`.
+    /// message back to `update`. InSim operations have no host in this case
+    /// and return [`insim::Error::Disconnected`].
     pub fn take_tasks(&mut self) -> Vec<BoxFuture<'static, M>> {
         let mut tasks = Vec::new();
         self.items.retain_mut(|item| match item {
             Effect::Job(Job::Task { .. }) => {
-                if let Effect::Job(Job::Task { future, .. }) = std::mem::replace(item, Effect::Stop)
-                {
-                    tasks.push(future);
+                if let Effect::Job(Job::Task { run, .. }) = std::mem::replace(item, Effect::Stop) {
+                    tasks.push(async move { run(TaskContext::detached()).await }.boxed());
                 }
                 false
             },

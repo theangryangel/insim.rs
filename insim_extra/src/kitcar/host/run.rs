@@ -2,7 +2,7 @@
 
 use tokio::sync::mpsc;
 
-use super::{Command, Directing, Fired, Loop, Running, Slot, Target};
+use super::{Command, Directing, Fired, Loop, Running, Slot, Target, TaskRequest};
 use crate::{
     kitcar::{error::HostError, service::Input},
     timers,
@@ -15,6 +15,7 @@ impl Loop {
         mut self,
         mut commands: mpsc::Receiver<Command>,
         mut results: mpsc::UnboundedReceiver<Fired>,
+        mut task_requests: mpsc::Receiver<TaskRequest>,
     ) -> Result<(), HostError> {
         // What was there before we connected. The world reports Ready once
         // every reply is in.
@@ -92,6 +93,13 @@ impl Loop {
                         self.stop_all().await;
                         return Ok(());
                     },
+                },
+                Some(TaskRequest { owner, job, run }) = task_requests.recv() => {
+                    if let Some(target) = self.target_of(owner).filter(|&t| self.live(t))
+                        && self.slot_mut(target).timers.contains(job)
+                    {
+                        run(&self.connection).await;
+                    }
                 },
                 Some(fired) = results.recv() => match fired {
                     Fired::Job { owner, job, msg } => {

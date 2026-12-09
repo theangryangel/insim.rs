@@ -14,7 +14,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::{
     Session, Tokio,
-    request::{self, Pending, Response},
+    request::{self, Pending, Replies, Reply, Response},
     tap::{self, Filter, Policy, Sink, Tap},
 };
 use crate::{Error, Packet, Result};
@@ -113,9 +113,13 @@ impl Sender {
     /// Send `packet` with a reserved ReqI and wait for the first reply of type `T`.
     /// See `Session::request`. LFS does not answer every request, so consider a timeout.
     pub async fn request<T: Response>(&self, packet: impl Into<Packet>) -> Result<T> {
+        self.queue_request::<T>(packet).await?.await
+    }
+    /// Queue a request and return its reply future so the caller can wait separately.
+    pub async fn queue_request<T: Response>(&self, packet: impl Into<Packet>) -> Result<Reply<T>> {
         let (pending, reply) = request::reply(packet.into());
         self.command(Command::Request(pending)).await?;
-        reply.await
+        Ok(reply)
     }
     /// Send `packet` with a reserved ReqI and collect every reply of type `T` until
     /// none has arrived for [`REQUEST_ALL_QUIET`](super::REQUEST_ALL_QUIET).
@@ -129,9 +133,17 @@ impl Sender {
         packet: impl Into<Packet>,
         quiet: Duration,
     ) -> Result<Vec<T>> {
+        self.queue_request_all::<T>(packet, quiet).await?.await
+    }
+    /// Queue a request and return a future that collects replies until `quiet` elapses.
+    pub async fn queue_request_all<T: Response>(
+        &self,
+        packet: impl Into<Packet>,
+        quiet: Duration,
+    ) -> Result<Replies<T>> {
         let (pending, replies) = request::replies(packet.into(), quiet);
         self.command(Command::Request(pending)).await?;
-        replies.await
+        Ok(replies)
     }
     /// Send TINY_CLOSE after everything already accepted, and close the TCP write
     /// direction. The receiver gets the packets read so far, then `None`.
