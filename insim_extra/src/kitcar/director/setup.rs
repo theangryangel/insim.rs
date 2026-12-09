@@ -429,6 +429,20 @@ impl RaceDirector {
         }
     }
 
+    /// `Plc` broadcasts only reach connections already on the server.
+    pub(super) fn restrict_new_connection(
+        &self,
+        input: &Input<RaceDirectorMsg>,
+    ) -> Effects<RaceDirectorMsg> {
+        if let (Some(WorldEvent::Connected(joined)), Some(combo)) = (input.world(), &self.set_up)
+            && !joined.existing
+            && !joined.info.ucid.local()
+        {
+            return Effects::new().packet(car_restrictions(&combo.vehicles, joined.info.ucid));
+        }
+        Effects::none()
+    }
+
     /// Spectate any player who joins the grid while lobby setup is still in
     /// progress, so they cannot type `/ready` before the track/layout is ready.
     pub(super) fn spec_join_during_setup(
@@ -494,6 +508,23 @@ impl RaceDirector {
     }
 }
 
+fn car_restrictions(vehicles: &[ComboVehicle], ucid: ConnectionId) -> Plc {
+    let cars = if vehicles.is_empty() {
+        PlcAllowedCarsSet::all()
+    } else {
+        let mut cars = PlcAllowedCarsSet::default();
+        for entry in vehicles {
+            let _ = cars.insert(entry.vehicle);
+        }
+        cars
+    };
+    Plc {
+        ucid,
+        cars,
+        ..Default::default()
+    }
+}
+
 /// Restrict everyone to `vehicles` (and apply standard-car handicaps), or allow
 /// everything with no handicaps if empty. Standard cars go in a `Plc` to every
 /// connection and their handicaps in `Hcp`; mods go in a server-wide `Mal` (mod
@@ -502,21 +533,16 @@ impl RaceDirector {
 /// instead. Every `Mal` goes with `/unapproved yes`: the list is the authority,
 /// whether or not LFS has approved the mods on it.
 fn restrict_everyone(vehicles: &[ComboVehicle]) -> Vec<insim::Packet> {
+    let plc = car_restrictions(vehicles, ConnectionId::ALL);
     if vehicles.is_empty() {
         return vec![
             Mst::new("/allowmods yes").into(),
             Mst::new("/unapproved yes").into(),
-            Plc {
-                ucid: ConnectionId::ALL,
-                cars: PlcAllowedCarsSet::all(),
-                ..Default::default()
-            }
-            .into(),
+            plc.into(),
             Mal::default().into(),
             Hcp::default().into(),
         ];
     }
-    let mut cars = PlcAllowedCarsSet::default();
     let mut mods = Mal::default();
     let mut hcp = Hcp::default();
     for entry in vehicles {
@@ -525,7 +551,6 @@ fn restrict_everyone(vehicles: &[ComboVehicle]) -> Vec<insim::Packet> {
                 let _ = mods.insert(entry.vehicle);
             },
             _ => {
-                let _ = cars.insert(entry.vehicle);
                 let _ = hcp.set(
                     entry.vehicle,
                     entry.handicap.clamped_mass(),
@@ -534,11 +559,6 @@ fn restrict_everyone(vehicles: &[ComboVehicle]) -> Vec<insim::Packet> {
             },
         }
     }
-    let plc = Plc {
-        ucid: ConnectionId::ALL,
-        cars,
-        ..Default::default()
-    };
     if mods.is_empty() {
         vec![Mst::new("/allowmods no").into(), plc.into(), hcp.into()]
     } else {
