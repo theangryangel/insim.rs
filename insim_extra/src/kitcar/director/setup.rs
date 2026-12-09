@@ -16,6 +16,7 @@ use insim::{
 
 use super::{
     Combo, ComboVehicle, DirectorMsg, Layout, Phase, READY, RaceDirector, RaceDirectorMsg,
+    SetupStep,
 };
 use crate::{
     commands::time::TimeOfDay,
@@ -288,9 +289,9 @@ async fn run_layout_setup(
 impl RaceDirector {
     /// Cancel any in-flight track/layout setup task.
     pub(super) fn cancel_layout_setup(&mut self) -> Effects<RaceDirectorMsg> {
-        self.changing_track = None;
-        self.pending_next = None;
-        if std::mem::take(&mut self.setting_up) {
+        if let Phase::SettingUp(step) = &mut self.phase
+            && matches!(std::mem::take(step), SetupStep::LoadingLayout { .. })
+        {
             Effects::new().cancel(SetupTask)
         } else {
             Effects::none()
@@ -299,91 +300,79 @@ impl RaceDirector {
 
     /// Handle completion of the spawned layout-setup task.
     pub(super) fn on_setup_done(&mut self, world: &World) -> Effects<RaceDirectorMsg> {
-        if !self.setting_up || self.phase != Phase::SettingUp || self.configured {
+        let Phase::SettingUp(SetupStep::LoadingLayout { pending_next }) = &mut self.phase else {
             return Effects::none();
-        }
-        self.setting_up = false;
-        if let Some(next) = self.pending_next.take() {
-            self.current = Some(next);
+        };
+        let next = pending_next.take();
+        self.phase = Phase::SettingUp(SetupStep::Idle);
+        if let Some(next) = next {
+            self.current = Some(*next);
             return self.reconcile_lobby(world).unwrap_or_default();
         }
-        if world.session().is_some() {
+        if world.lobby_track().is_none() {
             return Effects::none();
         }
         match self.current.clone() {
-            Some(combo) => self.finish_setup(&combo),
+            Some(combo) => self.finish_setup(combo),
             None => Effects::none(),
         }
     }
 
     /// Mark lobby setup complete, apply car restrictions/handicaps in sync
     /// with `status().combo`, and prompt players for `/ready`.
-    fn finish_setup(&mut self, combo: &Combo) -> Effects<RaceDirectorMsg> {
-        let cancel = self.cancel_layout_setup();
-        self.configured = true;
-        self.set_up = Some(combo.clone());
+    fn finish_setup(&mut self, combo: Combo) -> Effects<RaceDirectorMsg> {
         tracing::info!(
             track = %combo.track,
             layout = ?combo.layout,
             "lobby set up, waiting for /ready"
         );
-        cancel
+        let effects = Effects::new()
             .packets(restrict_everyone(&combo.vehicles))
-            .message(READY, ConnectionId::ALL)
+            .message(READY, ConnectionId::ALL);
+        self.configured = true;
+        self.set_up = Some(combo);
+        effects
     }
 
     /// Advance lobby setup once the combo and any pending track change are ready.
-    pub(super) fn set_up(&mut self, world: &World) -> Effects<RaceDirectorMsg> {
-        if self.loading
+    pub(super) fn set_up(&mut self, world: &World, track: Track) -> Effects<RaceDirectorMsg> {
+        if self.loading_combo
             || self.configured
-            || self
-                .changing_track
-                .is_some_and(|from| world.track() == Some(from))
+            || matches!(self.phase, Phase::SettingUp(SetupStep::ChangingTrack { from }) if from == track)
         {
             return Effects::none();
         }
-        let Some(combo) = self.current.clone() else {
+        let Some(combo) = &self.current else {
             return Effects::none();
         };
-        if world.track() == Some(combo.track) && self.setting_up {
+        if track == combo.track
+            && matches!(
+                self.phase,
+                Phase::SettingUp(SetupStep::LoadingLayout { .. })
+            )
+        {
             return Effects::none();
         }
         let time = (!combo.time.is_empty()).then(|| combo.time[self.rng.usize(..combo.time.len())]);
-        let (effects, done) = self.configure(&combo, time, world);
-        if done {
-            effects.and(self.finish_setup(&combo))
-        } else {
-            effects
-        }
-    }
-
-    /// Returns the packets and whether setup is complete. LFS changes track
-    /// asynchronously (waiting for `TrackChanged`), and any layout clear/load
-    /// runs in a spawned `tap`/`request` task so `/axload` waits for `/axclear`
-    /// and `"Track loaded (<TRACK>)"`.
-    pub(super) fn configure(
-        &mut self,
-        combo: &Combo,
-        time: Option<TimeOfDay>,
-        world: &World,
-    ) -> (Effects<RaceDirectorMsg>, bool) {
-        if world.track() != Some(combo.track) {
-            let cancel = self.cancel_layout_setup();
-            self.changing_track = world.track();
+        if track != combo.track {
+            let target = combo.track;
             tracing::info!(
-                track = %combo.track,
+                track = %target,
                 layout = ?combo.layout,
                 "changing track"
             );
-            return (
-                cancel
-                    .packet(Mst::new("/clear"))
-                    .packet(Mst::new(format!("/track {}", combo.track))),
-                false,
-            );
+            let cancel = self.cancel_layout_setup();
+            self.phase = Phase::SettingUp(SetupStep::ChangingTrack { from: track });
+            return cancel
+                .packet(Mst::new("/clear"))
+                .packet(Mst::new(format!("/track {target}")));
         }
 
-        let just_changed_track = self.changing_track.take().is_some();
+        let just_changed_track = matches!(
+            self.phase,
+            Phase::SettingUp(SetupStep::ChangingTrack { .. })
+        );
+        self.phase = Phase::SettingUp(SetupStep::Idle);
         tracing::info!(
             track = %combo.track,
             layout = ?combo.layout,
@@ -408,7 +397,9 @@ impl RaceDirector {
             None if !(just_changed_track && combo.track.is_open())
                 && is_empty_layout(world.layout()) =>
             {
-                (effects.packet(Mst::new("/axclear")), true)
+                effects
+                    .packet(Mst::new("/axclear"))
+                    .and(self.finish_setup(combo.clone()))
             },
             Some(Layout::Axload(name))
                 if !just_changed_track && layout_matches(combo.track, world.layout(), name) =>
@@ -418,7 +409,7 @@ impl RaceDirector {
                     layout = %name,
                     "layout already loaded, skipping reload"
                 );
-                (effects, true)
+                effects.and(self.finish_setup(combo.clone()))
             },
             _ => {
                 let effects = if combo.layout.is_some() {
@@ -429,14 +420,14 @@ impl RaceDirector {
                 } else {
                     effects
                 };
-                self.setting_up = true;
+                self.phase = Phase::SettingUp(SetupStep::LoadingLayout { pending_next: None });
                 let combo = combo.clone();
-                (
-                    effects.keyed_connection_task(SetupTask, move |sender| {
-                        run_layout_setup(sender, combo, just_changed_track)
-                    }),
-                    false,
-                )
+                let sender = self.sender.clone();
+                effects.keyed_task(SetupTask, async move {
+                    let sender =
+                        sender.expect("the host attaches a sender before starting the director");
+                    run_layout_setup(sender, combo, just_changed_track).await
+                })
             },
         }
     }
@@ -448,7 +439,10 @@ impl RaceDirector {
         input: &Input<RaceDirectorMsg>,
         world: &World,
     ) -> Effects<RaceDirectorMsg> {
-        if self.phase != Phase::SettingUp || self.configured || world.session().is_some() {
+        if !matches!(self.phase, Phase::SettingUp(_))
+            || self.configured
+            || world.lobby_track().is_none()
+        {
             return Effects::none();
         }
         let Some(WorldEvent::PlayerJoined(joined)) = input.world() else {
@@ -589,7 +583,7 @@ mod tests {
             raceinprog: RaceInProgress::No,
             ..Default::default()
         };
-        feed(&mut world, &mut director, lobby.into()).0
+        feed(&mut world, &mut director, lobby.into())
     }
 
     #[test]
@@ -644,7 +638,7 @@ mod tests {
         let _ = world.apply(&lobby.into());
         let mut director = RaceDirector::new(combo.clone());
         director.current = Some(combo);
-        let effects = director.set_up(&world);
+        let effects = director.reconcile_lobby(&world).expect("confirmed lobby");
         assert!(director.configured, "already on the track");
         let mut seen = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for packet in effects.packets_sent() {
@@ -757,7 +751,7 @@ mod tests {
             ..Default::default()
         };
         let _ = world.apply(&lobby.into());
-        let _ = director.set_up(&world);
+        let _ = director.reconcile_lobby(&world);
         assert!(director.set_up.is_some());
 
         let mut join = |plid: u8, vehicle: Vehicle| -> Vec<Plh> {

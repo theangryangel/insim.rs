@@ -134,7 +134,8 @@ impl Host {
         }
     }
 
-    /// The connection, for work outside a service.
+    /// The connection, for work outside the dispatch loop. Clone it to give
+    /// a service access from an [`Effects::keyed_task`].
     pub fn sender(&self) -> &net::Sender {
         &self.sender
     }
@@ -168,7 +169,7 @@ impl Host {
         let (reply, started) = oneshot::channel();
         self.commands
             .send(Command::Direct {
-                director: Box::new(director),
+                director: Box::new(director.with_sender(self.sender.clone())),
                 reply,
             })
             .await

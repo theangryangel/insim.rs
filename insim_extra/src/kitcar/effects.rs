@@ -28,7 +28,6 @@ use crate::{
 };
 
 pub(crate) type RequestRunner<M> = Box<dyn FnOnce(Sender, Packet) -> BoxFuture<'static, M> + Send>;
-pub(crate) type ConnectionTaskRunner<M> = Box<dyn FnOnce(Sender) -> BoxFuture<'static, M> + Send>;
 
 pub(crate) enum Effect<M> {
     Packet(Packet),
@@ -36,10 +35,6 @@ pub(crate) enum Effect<M> {
         key: Option<Box<dyn TimerKey>>,
         packet: Packet,
         run: RequestRunner<M>,
-    },
-    ConnectionTask {
-        key: Option<Box<dyn TimerKey>>,
-        run: ConnectionTaskRunner<M>,
     },
     Job(Job<M>),
     Send {
@@ -79,7 +74,6 @@ impl<M> fmt::Debug for Effects<M> {
             let _ = match item {
                 Effect::Packet(packet) => list.entry(packet),
                 Effect::Request { key, packet, .. } => list.entry(&("request", key, packet)),
-                Effect::ConnectionTask { key, .. } => list.entry(&("connection_task", key)),
                 Effect::Job(job) => list.entry(job),
                 Effect::Send { ucid, key, .. } => list.entry(&("send", ucid, key)),
                 Effect::Stop => list.entry(&"stop"),
@@ -214,19 +208,6 @@ impl<M: Send + 'static> Effects<M> {
         })
     }
 
-    /// Run a keyed async task with access to the host's [`Sender`] (for
-    /// `tap`/`request` workflows). Replaces any pending task under `key`.
-    pub(crate) fn keyed_connection_task<F, Fut>(self, key: impl TimerKey, run: F) -> Self
-    where
-        F: FnOnce(Sender) -> Fut + Send + 'static,
-        Fut: Future<Output = M> + Send + 'static,
-    {
-        self.push(Effect::ConnectionTask {
-            key: Some(Box::new(key)),
-            run: Box::new(move |sender| run(sender).boxed()),
-        })
-    }
-
     fn job(self, job: Job<M>) -> Self {
         self.push(Effect::Job(job))
     }
@@ -294,9 +275,15 @@ impl<M: Send + 'static> Effects<M> {
             future: future.boxed(),
         })
     }
-    /// Like [`task`](Self::task), replacing anything pending under the same
-    /// key. A task it replaces is aborted, and its result never arrives: only
-    /// the latest of several lookups lands.
+    /// Spawn a future off the dispatch loop and deliver its result as an
+    /// [`Input::Msg`](crate::kitcar::Input::Msg). This replaces any pending work
+    /// under the same key. Replaced work is aborted and its result is discarded.
+    ///
+    /// For a multi-step InSim workflow, capture a clone of
+    /// [`Host::sender`](crate::kitcar::Host::sender) in the future. To wait for
+    /// an uncorrelated reply, register the tap and then send the command in
+    /// the same future. LFS can still act on packets sent before cancellation.
+    #[doc(alias = "spawned")]
     pub fn keyed_task(
         self,
         key: impl TimerKey,
@@ -365,13 +352,6 @@ impl<M: Send + 'static> Effects<M> {
                             run: Box::new(move |sender, packet| {
                                 run(sender, packet).map(move |msg| f(msg)).boxed()
                             }),
-                        }
-                    },
-                    Effect::ConnectionTask { key, run } => {
-                        let f = f.clone();
-                        Effect::ConnectionTask {
-                            key,
-                            run: Box::new(move |sender| run(sender).map(move |msg| f(msg)).boxed()),
                         }
                     },
                     Effect::Job(job) => Effect::Job(job.map(f.clone())),

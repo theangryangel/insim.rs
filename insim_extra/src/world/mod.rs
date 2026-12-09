@@ -86,8 +86,6 @@ pub struct World {
     last_known_names: HashMap<String, String>,
 
     pub(crate) game: GameInfo,
-    /// Until the first `Sta`, `session_kind == None` means unknown, not lobby.
-    sta_received: bool,
 
     /// Every startup reply has been folded.
     ready: bool,
@@ -108,9 +106,7 @@ const REQI: RequestId = RequestId(1);
 const READY_REQI: RequestId = RequestId(2);
 
 fn lobby_ready(inner: &World) -> bool {
-    inner.sta_received
-        && inner.game.session_kind.is_none()
-        && inner.connections.keys().any(|ucid| ucid.0 != 0)
+    inner.lobby_track().is_some() && inner.connections().next().is_some()
 }
 
 impl World {
@@ -454,7 +450,6 @@ fn dispatch(inner: &mut World, packet: &insim::Packet, events: &mut Vec<WorldEve
         },
         Packet::Sta(sta) => {
             let (was_in_session, now_in_session, prev_track, new_track) = inner.apply_sta(sta);
-            inner.sta_received = true;
             if was_in_session && !now_in_session {
                 events.push(WorldEvent::SessionEnded(SessionEnded));
                 events.push(WorldEvent::LobbyEntered(LobbyEntered));
@@ -551,7 +546,6 @@ impl std::fmt::Debug for World {
             .field("players", &self.players.len())
             .field("track", &self.game.track)
             .field("session_kind", &self.game.session_kind)
-            .field("sta_received", &self.sta_received)
             .field("ready", &self.ready)
             .field("race_entrants", &self.race.entrants.len())
             .field("rejoin", &self.rejoin)
@@ -678,6 +672,12 @@ impl World {
     /// Current track, if known.
     pub fn track(&self) -> Option<Track> {
         self.game.track
+    }
+
+    /// Track in the confirmed lobby, including when there are no players.
+    pub fn lobby_track(&self) -> Option<Track> {
+        // A track without an active session can only come from Sta.
+        self.track().filter(|_| self.session().is_none())
     }
 
     /// Loaded layout, if known.
@@ -982,21 +982,25 @@ mod emission_tests {
         let mut world = World::new();
         let server_events = world.apply(&connection(0)).events;
         assert_eq!(world.connection_count(), 0);
+        assert_eq!(world.lobby_track(), None);
         assert!(
             !server_events
                 .iter()
                 .any(|e| matches!(e, WorldEvent::LobbyReady(_)))
         );
 
+        let track = "BL1".parse().unwrap();
         let sta_events = world
             .apply(
                 &Sta {
+                    track,
                     raceinprog: RaceInProgress::No,
                     ..Default::default()
                 }
                 .into(),
             )
             .events;
+        assert_eq!(world.lobby_track(), Some(track));
         assert!(
             !sta_events
                 .iter()

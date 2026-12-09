@@ -124,12 +124,6 @@ impl Loop {
                         .timers
                         .run(Job::Task { key, future }, now);
                 },
-                Effect::ConnectionTask { key, run } => {
-                    let future = run(self.connection.clone());
-                    self.slot_mut(target)
-                        .timers
-                        .run(Job::Task { key, future }, now);
-                },
                 Effect::Job(job) => self.slot_mut(target).timers.run(job, now),
                 Effect::Send { ucid, key, msg } => {
                     // The director has no view, so nothing to send to.
