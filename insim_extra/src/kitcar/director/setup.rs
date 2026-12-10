@@ -9,14 +9,13 @@ use insim::{
     identifiers::ConnectionId,
     insim::{
         Axi, Axm, Hcp, Mal, Mso, MsoUserType, Mst, PlayerHandicap, PlayerHandicapFlags, Plc,
-        PlcAllowedCarsSet, Plh, PmoAction, PmoFlags, Tiny, TinyType,
+        PlcAllowedCarsSet, Plh, PmoAction, PmoFlags, RaceLaps, Tiny, TinyType,
     },
     net::Policy,
 };
 
 use super::{
-    Combo, ComboVehicle, DirectorMsg, Layout, Phase, READY, RaceDirector, RaceDirectorMsg,
-    SetupStep,
+    Combo, ComboVehicle, DirectorMsg, Layout, Phase, RaceDirector, RaceDirectorMsg, SetupStep,
 };
 use crate::{
     commands::time::TimeOfDay,
@@ -306,7 +305,7 @@ impl RaceDirector {
         let next = pending_next.take();
         self.phase = Phase::SettingUp(SetupStep::Idle);
         if let Some(next) = next {
-            self.current = Some(*next);
+            self.select_combo(*next);
             return self.reconcile_lobby(world).unwrap_or_default();
         }
         if world.lobby_track().is_none() {
@@ -328,7 +327,7 @@ impl RaceDirector {
         );
         let effects = Effects::new()
             .packets(restrict_everyone(&combo.vehicles))
-            .message(READY, ConnectionId::ALL);
+            .message(self.ready_message(), ConnectionId::ALL);
         self.configured = true;
         self.set_up = Some(combo);
         effects
@@ -381,9 +380,14 @@ impl RaceDirector {
         if let Some(time) = time {
             tracing::info!(track = %combo.track, ?time, "time of day");
         }
+        let laps = if self.warmup.is_some() {
+            RaceLaps::Practice
+        } else {
+            combo.laps
+        };
         let effects = Effects::new()
             .packet(Mst::new("/clear"))
-            .packet(Mst::new(combo.laps.to_command()))
+            .packet(Mst::new(laps.to_command()))
             .packet(Mst::new(format!("/wind {}", combo.wind)))
             .packet(Mst::new(combo.start.to_command()))
             .packet(Mst::new(if combo.pit_stop_required() {

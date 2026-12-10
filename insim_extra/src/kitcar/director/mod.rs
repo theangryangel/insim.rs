@@ -1,6 +1,6 @@
 //! [`RaceDirector`]: runs the races most mini-games share. It waits for
-//! players, sets up the lobby, races, and moves through a [`Rotation`] of combos
-//! (track, layout, cars).
+//! players, sets up the lobby, runs any [`Combo::warmup`], races, and moves
+//! through a [`Rotation`] of combos (track, layout, cars).
 //!
 //! It isn't a [`Service`](crate::kitcar::Service): like the [`World`], the
 //! [`Host`](crate::kitcar::Host) owns it, so there is never more than one
@@ -33,13 +33,18 @@ use std::{
 };
 
 pub use combo::{Combo, ComboVehicle, Extensions, Handicap, Layout, StartOrder};
-use insim::{core::track::Track, identifiers::ConnectionId, insim::Mst};
+use insim::{
+    core::track::Track,
+    identifiers::ConnectionId,
+    insim::{Mst, RaceLaps},
+};
 pub use rotation::{Cycle, Rotation, RotationError};
 
 use crate::{
     kitcar::{Context, Effects, Input},
     world::{
         World, WorldEvent,
+        game::SessionKind,
         race::{FinishStatus, RaceEvent},
     },
 };
@@ -53,7 +58,7 @@ enum Phase {
     Waiting,
     /// Setting up the lobby. Players type `/ready` to start.
     SettingUp(SetupStep),
-    /// An active session that counts toward the rotation when it ends.
+    /// An active warmup or race.
     InSession(SessionProgress),
     /// Waiting for LFS to end a session before setup, without counting it as a completed race.
     EndingSession,
@@ -71,6 +76,9 @@ enum SetupStep {
 
 #[derive(Debug, Clone, Copy)]
 enum SessionProgress {
+    WarmupUntil(Instant),
+    /// The director requested a restart from warmup into the first race.
+    StartingRace,
     Running,
     GraceUntil(Instant),
     /// The director sent `/restart` or `/end` and is waiting for confirmation.
@@ -99,6 +107,8 @@ pub struct RaceDirectorStatus<'a> {
     /// When the finished race restarts (or returns to the lobby), while the
     /// auto-restart grace period runs.
     pub restart_at: Option<Instant>,
+    /// When the current warmup ends and the director starts the first race.
+    pub warmup_ends_at: Option<Instant>,
     /// Whether the rotation is producing the next combo.
     pub loading: bool,
 }
@@ -127,6 +137,8 @@ enum DirectorMsg {
     Loaded(Result<Combo, String>),
     /// The grace period after the first finisher is over.
     GraceUp,
+    /// The warmup before the first race is over.
+    WarmupElapsed,
     /// The spawned layout-setup task finished (or timed out).
     SetupDone,
 }
@@ -134,6 +146,9 @@ enum DirectorMsg {
 /// The grace period after the first finisher.
 #[derive(Debug, PartialEq)]
 struct Grace;
+
+#[derive(Debug, PartialEq)]
+struct Warmup;
 
 /// The rotation's next combo, while it loads.
 #[derive(Debug, PartialEq)]
@@ -144,6 +159,7 @@ struct Load;
 const SETTLE: Duration = Duration::from_secs(10);
 
 const READY: &str = "^2Setup complete - type ^3/ready^2 to start!";
+const READY_FOR_WARMUP: &str = "^2Setup complete - type ^3/ready^2 to warm up!";
 const LOADING: &str = "^3Loading the next track, please wait...";
 
 /// Runs the races most mini-games share. Waits for players, sets up the lobby
@@ -164,6 +180,8 @@ pub struct RaceDirector {
     configured: bool,
     /// Races ended on the current combo, for [`Combo::races`].
     races: u32,
+    /// Warmup still to run or complete on the current combo.
+    warmup: Option<Duration>,
     /// The grace period after the first finisher, if auto-restarting.
     auto_restart: Option<Duration>,
     /// Picks each combo's time of day.
@@ -195,6 +213,7 @@ impl RaceDirector {
             phase: Phase::Waiting,
             configured: false,
             races: 0,
+            warmup: None,
             auto_restart: None,
             rng: fastrand::Rng::new(),
         }
@@ -228,6 +247,10 @@ impl RaceDirector {
             races: self.races(),
             restart_at: match self.phase {
                 Phase::InSession(SessionProgress::GraceUntil(at)) => Some(at),
+                _ => None,
+            },
+            warmup_ends_at: match self.phase {
+                Phase::InSession(SessionProgress::WarmupUntil(at)) => Some(at),
                 _ => None,
             },
             loading: self.loading_combo,
@@ -300,8 +323,7 @@ impl RaceDirector {
             Ok(combo) => {
                 tracing::info!(track = %combo.track, name = ?combo.name, "combo loaded");
                 let announce = format!("^3Next track: ^7{}", combo.display_name());
-                self.current = Some(combo);
-                self.configured = false;
+                self.select_combo(combo);
                 let effects = effects.and(self.cancel_layout_setup());
                 if first {
                     effects
@@ -329,6 +351,73 @@ impl RaceDirector {
                 .or_else(|| if first { self.take_over(world) } else { None })
                 .unwrap_or_default(),
         )
+    }
+
+    fn select_combo(&mut self, combo: Combo) {
+        self.warmup = combo.warmup_duration();
+        self.current = Some(combo);
+        self.configured = false;
+    }
+
+    fn ready_message(&self) -> &'static str {
+        if self.warmup.is_some() {
+            READY_FOR_WARMUP
+        } else {
+            READY
+        }
+    }
+
+    fn start_session(&mut self, kind: SessionKind, cx: &Context<'_>) -> Effects<RaceDirectorMsg> {
+        if matches!(self.phase, Phase::InSession(SessionProgress::StartingRace))
+            && matches!(kind, SessionKind::Practice)
+            && self
+                .set_up
+                .as_ref()
+                .is_some_and(|combo| combo.laps != RaceLaps::Practice)
+        {
+            // LFS restarted in practice. Reapply the race settings in the lobby.
+            self.configured = false;
+            return self.end_session_for_setup();
+        }
+
+        let effects = self.cancel_layout_setup();
+        if let Some(duration) = self.warmup
+            && matches!(kind, SessionKind::Practice)
+        {
+            if self.loading_combo {
+                self.phase = Phase::EndingSession;
+                return effects.packet(Mst::new("/end"));
+            }
+            let until = cx.now() + duration;
+            let seconds = duration.as_secs() + u64::from(duration.subsec_nanos() > 0);
+            self.phase = Phase::InSession(SessionProgress::WarmupUntil(until));
+            return effects
+                .schedule(Warmup, until, RaceDirectorMsg(DirectorMsg::WarmupElapsed))
+                .message(
+                    format!("^3Warmup started - race in {seconds}s"),
+                    ConnectionId::ALL,
+                );
+        }
+
+        tracing::info!(track = ?cx.world().track(), "session started");
+        self.warmup = None;
+        self.phase = Phase::InSession(SessionProgress::Running);
+        effects
+    }
+
+    fn finish_warmup(&mut self) -> Effects<RaceDirectorMsg> {
+        let Some(combo) = &self.set_up else {
+            return Effects::none();
+        };
+        self.warmup = None;
+        self.phase = Phase::InSession(SessionProgress::StartingRace);
+        let effects = Effects::new().packet(Mst::new(combo.laps.to_command()));
+        let effects = if combo.pit_stop_required() {
+            effects.packet(Mst::new("/mustpit yes"))
+        } else {
+            effects
+        };
+        effects.packet(Mst::new("/restart"))
     }
 
     /// Count the session and load the next combo if the rotation is due.
@@ -451,11 +540,11 @@ impl RaceDirector {
                     let announce = format!("^3Next track: ^7{}", combo.display_name());
                     self.loading_combo = false;
                     self.races = 0;
-                    self.configured = false;
                     if let SetupStep::LoadingLayout { pending_next } = step {
                         *pending_next = Some(Box::new(combo));
+                        self.configured = false;
                     } else {
-                        self.current = Some(combo);
+                        self.select_combo(combo);
                     }
                     return effects.message(announce, ConnectionId::ALL);
                 }
@@ -479,7 +568,7 @@ impl RaceDirector {
             return Effects::none();
         }
         self.phase = Phase::EndingSession;
-        Effects::new().packet(Mst::new("/end"))
+        Effects::new().cancel(Warmup).packet(Mst::new("/end"))
     }
 
     /// Configure a known lobby, even if there are no players.
@@ -507,20 +596,37 @@ impl RaceDirector {
     }
 
     /// Advance the round after the world has handled a packet.
-    fn on_world(&mut self, event: &WorldEvent, world: &World) -> Effects<RaceDirectorMsg> {
+    fn on_world(&mut self, event: &WorldEvent, cx: &Context<'_>) -> Effects<RaceDirectorMsg> {
+        let world = cx.world();
         match event {
             // Any source counts: our setup, an admin's `/restart`, another
             // service. A mid-race `/restart` arrives as `SessionEnded` then
             // `SessionStarted`, so one round ends and the next starts.
-            WorldEvent::SessionStarted(_)
-                if matches!(self.phase, Phase::Waiting | Phase::SettingUp(_))
-                    && self.configured
+            WorldEvent::SessionStarted(started)
+                if matches!(
+                    self.phase,
+                    Phase::Waiting
+                        | Phase::SettingUp(_)
+                        | Phase::InSession(SessionProgress::StartingRace)
+                ) && self.configured
                     && world.connection_count() > 0 =>
             {
-                tracing::info!(track = ?world.track(), "session started");
-                let cancel = self.cancel_layout_setup();
-                self.phase = Phase::InSession(SessionProgress::Running);
-                return cancel;
+                return self.start_session(started.kind, cx);
+            },
+            WorldEvent::SessionEnded(_)
+                if matches!(
+                    self.phase,
+                    Phase::InSession(SessionProgress::WarmupUntil(_))
+                ) =>
+            {
+                self.phase = Phase::Waiting;
+                return Effects::new().cancel(Warmup);
+            },
+            WorldEvent::SessionEnded(_)
+                if matches!(self.phase, Phase::InSession(SessionProgress::StartingRace)) =>
+            {
+                // Wait for the race's SessionStarted or a return to the lobby.
+                return Effects::none();
             },
             WorldEvent::SessionEnded(_) if matches!(self.phase, Phase::InSession(_)) => {
                 tracing::info!("session ended");
@@ -534,10 +640,18 @@ impl RaceDirector {
                 if matches!(self.phase, Phase::InSession(_)) && world.connection_count() == 0 =>
             {
                 tracing::info!("everyone left, waiting for players");
+                if matches!(self.phase, Phase::InSession(SessionProgress::StartingRace)) {
+                    self.configured = false;
+                }
                 self.phase = Phase::Waiting;
-                return Effects::new().packet(Mst::new("/end"));
+                return Effects::new().cancel(Warmup).packet(Mst::new("/end"));
             },
             WorldEvent::LobbyEntered(_) | WorldEvent::TrackChanged(_) => {
+                if world.lobby_track().is_some()
+                    && matches!(self.phase, Phase::InSession(SessionProgress::StartingRace))
+                {
+                    self.configured = false;
+                }
                 if let Some(effects) = self.reconcile_lobby(world) {
                     return effects;
                 }
@@ -546,7 +660,7 @@ impl RaceDirector {
                 let message = if self.loading_combo || self.current.is_none() {
                     LOADING
                 } else if self.configured {
-                    READY
+                    self.ready_message()
                 } else {
                     return Effects::none();
                 };
@@ -584,11 +698,21 @@ impl RaceDirector {
                     Effects::none()
                 }
             },
+            Input::Msg(RaceDirectorMsg(DirectorMsg::WarmupElapsed)) => {
+                if matches!(
+                    self.phase,
+                    Phase::InSession(SessionProgress::WarmupUntil(_))
+                ) {
+                    self.finish_warmup()
+                } else {
+                    Effects::none()
+                }
+            },
             Input::Msg(RaceDirectorMsg(DirectorMsg::SetupDone)) => self.on_setup_done(world),
             input => {
                 // A raw Rst must wait for SessionStarted before triggering takeover.
                 let effects = match input.world() {
-                    Some(event) => self.on_world(event, world),
+                    Some(event) => self.on_world(event, cx),
                     None => Effects::none(),
                 };
                 effects

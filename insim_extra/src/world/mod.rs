@@ -229,6 +229,11 @@ impl World {
             _ => RaceFlags::empty(),
         };
         self.game.session_kind = match sta.raceinprog {
+            // Practice and untimed sessions have no race in progress even on track.
+            RaceInProgress::No if sta.flags.is_in_game() => self
+                .game
+                .session_kind
+                .filter(|kind| matches!(kind, SessionKind::Practice | SessionKind::Untimed)),
             RaceInProgress::No => None,
             RaceInProgress::Racing => Some(SessionKind::Race {
                 laps: sta.racelaps,

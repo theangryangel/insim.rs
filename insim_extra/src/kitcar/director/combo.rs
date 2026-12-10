@@ -5,6 +5,7 @@ use std::{
     collections::HashMap,
     fmt,
     sync::Arc,
+    time::Duration,
 };
 
 use insim::{
@@ -249,6 +250,9 @@ impl fmt::Display for ComboVehicle {
     }
 }
 
+#[derive(Debug)]
+struct WarmupDuration(Duration);
+
 /// How the server is set up before each race.
 #[derive(Debug, Clone)]
 pub struct Combo {
@@ -318,6 +322,17 @@ impl Combo {
     pub fn races(mut self, races: u32) -> Self {
         self.races = Some(races);
         self
+    }
+    /// Run a practice session of this duration before the first race each time
+    /// the combo comes up. A zero duration disables the warmup.
+    pub fn warmup(self, duration: Duration) -> Self {
+        self.with_extension(WarmupDuration(duration))
+    }
+
+    pub(super) fn warmup_duration(&self) -> Option<Duration> {
+        self.extension::<WarmupDuration>()
+            .map(|warmup| warmup.0)
+            .filter(|duration| !duration.is_zero())
     }
     /// Show players this name in place of the track code.
     pub fn name(mut self, name: impl Into<String>) -> Self {
