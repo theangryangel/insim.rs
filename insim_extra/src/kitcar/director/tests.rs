@@ -6,7 +6,7 @@ use insim::{
     Packet,
     core::{track::Track, vehicle::Vehicle},
     identifiers::{PlayerId, RequestId},
-    insim::{Axi, Cnl, Fin, Mst, Ncn, Npl, Pll, RaceInProgress, RaceLaps, Rst, Sta},
+    insim::{Axi, Cnl, Fin, Mst, Ncn, Npl, Pll, RaceInProgress, RaceLaps, Rst, Sta, StaFlags},
 };
 
 use super::*;
@@ -294,9 +294,14 @@ fn lobby(track: Track) -> Input<RaceDirectorMsg> {
 }
 
 fn start(track: Track) -> Input<RaceDirectorMsg> {
+    start_with(track, RaceLaps::Practice)
+}
+
+fn start_with(track: Track, racelaps: RaceLaps) -> Input<RaceDirectorMsg> {
     Input::Packet(
         Rst {
             track,
+            racelaps,
             ..Default::default()
         }
         .into(),
@@ -367,6 +372,133 @@ async fn every_races_moves_on_after_that_many_races() {
     );
     assert_eq!(second.commands, ["/clear", "/track BL1"]);
     assert_eq!(director.combo().unwrap().track, bl1());
+}
+
+#[tokio::test]
+async fn a_warmup_runs_once_before_the_races_on_a_combo() {
+    let track = fe1x();
+    let laps = RaceLaps::Laps(3);
+    let combo = Combo::untimed(track)
+        .laps(laps)
+        .races(2)
+        .warmup(Duration::from_secs(180));
+    let next = Combo::untimed(bl1()).laps(laps);
+    let mut director = RaceDirector::new(Cycle::new([combo, next]));
+    let mut world = World::new();
+    let _ = serve(&mut world, &mut director, Input::Started).await;
+    let setup = serve(&mut world, &mut director, lobby(track)).await;
+    assert!(setup.commands.iter().any(|command| command == "/laps 0"));
+    assert!(
+        setup
+            .chat
+            .iter()
+            .any(|line| line.contains("/ready^2 to warm up"))
+    );
+    let _ = serve(&mut world, &mut director, join()).await;
+    assert_eq!(director.status().warmup_ends_at, None);
+
+    let started = serve(&mut world, &mut director, start(track)).await;
+    assert_eq!(started.timers, 1);
+    let deadline = director.status().warmup_ends_at.expect("warmup deadline");
+    let _ = serve(
+        &mut world,
+        &mut director,
+        Input::Packet(
+            Sta {
+                track,
+                flags: StaFlags::GAME,
+                ..Default::default()
+            }
+            .into(),
+        ),
+    )
+    .await;
+    assert_eq!(director.status().warmup_ends_at, Some(deadline));
+
+    let expired = serve(&mut world, &mut director, msg(DirectorMsg::WarmupElapsed)).await;
+    assert_eq!(expired.commands, ["/laps 3", "/restart"]);
+    let first_race = serve(&mut world, &mut director, start_with(track, laps)).await;
+    assert_eq!(first_race.timers, 0);
+    assert_eq!(director.status().warmup_ends_at, None);
+    assert_eq!(director.status().races, Some((0, 2)));
+
+    let _ = serve(&mut world, &mut director, start_with(track, laps)).await;
+    assert_eq!(director.status().races, Some((1, 2)));
+    let ended = serve(&mut world, &mut director, lobby(track)).await;
+    assert_eq!(ended.commands, ["/clear", "/track BL1"]);
+    let next_setup = serve(&mut world, &mut director, lobby(bl1())).await;
+    assert!(
+        next_setup
+            .commands
+            .iter()
+            .any(|command| command == "/laps 3")
+    );
+}
+
+#[tokio::test]
+async fn an_interrupted_warmup_leaves_the_combo_ready_to_warm_up_again() {
+    let track = fe1x();
+    let combo = Combo::untimed(track)
+        .laps(RaceLaps::Hours(1))
+        .races(1)
+        .warmup(Duration::from_secs(180));
+    let (mut world, mut director) = ready(RaceDirector::new(combo), track).await;
+    let _ = serve(&mut world, &mut director, start(track)).await;
+    let left = serve(
+        &mut world,
+        &mut director,
+        Input::Packet(
+            Cnl {
+                ucid: ConnectionId(1),
+                ..Default::default()
+            }
+            .into(),
+        ),
+    )
+    .await;
+    assert_eq!(left.commands, ["/end"]);
+    assert_eq!(director.status().warmup_ends_at, None);
+    assert!(
+        serve(&mut world, &mut director, msg(DirectorMsg::WarmupElapsed))
+            .await
+            .commands
+            .is_empty()
+    );
+    assert_eq!(director.status().races, Some((0, 1)));
+
+    let _ = serve(&mut world, &mut director, lobby(track)).await;
+    let _ = serve(&mut world, &mut director, join()).await;
+    let started = serve(&mut world, &mut director, start(track)).await;
+    assert_eq!(started.timers, 1);
+    let expired = serve(&mut world, &mut director, msg(DirectorMsg::WarmupElapsed)).await;
+    assert_eq!(expired.commands, ["/hours 1", "/restart"]);
+
+    // If LFS restarts in practice, retry the race configuration from the lobby.
+    let wrong_session = serve(&mut world, &mut director, start(track)).await;
+    assert_eq!(wrong_session.commands, ["/end"]);
+    let setup = serve(&mut world, &mut director, lobby(track)).await;
+    assert!(setup.commands.iter().any(|command| command == "/hours 1"));
+    assert!(director.status().ready);
+    assert_eq!(director.status().races, Some((0, 1)));
+}
+
+#[tokio::test]
+async fn ready_during_rotation_does_not_start_the_outgoing_combos_warmup() {
+    let track = fe1x();
+    let combo = Combo::untimed(track).warmup(Duration::from_secs(180));
+    let director = RaceDirector::new(Cycle::new([combo, Combo::untimed(bl1())]));
+    let (mut world, mut director) = ready(director, track).await;
+    let cx = Context::new(&world, Instant::now());
+    let mut rotate = director.command(DirectorCommand::Rotate, &cx);
+    let load = rotate.take_tasks().pop().expect("next combo is loading");
+
+    let practice = serve(&mut world, &mut director, start(track)).await;
+    assert_eq!(practice.commands, ["/end"]);
+    assert_eq!(practice.timers, 0);
+    assert_eq!(director.status().warmup_ends_at, None);
+    let _ = serve(&mut world, &mut director, Input::Msg(load.await)).await;
+    let setup = serve(&mut world, &mut director, lobby(track)).await;
+    assert_eq!(setup.commands, ["/clear", "/track BL1"]);
 }
 
 #[tokio::test]

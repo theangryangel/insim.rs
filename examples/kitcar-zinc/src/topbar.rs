@@ -94,6 +94,9 @@ fn round(director: RaceDirectorStatus<'_>, ui: &mut Ui<'_, Msg>) -> String {
     if director.loading {
         return "^3loading the next track".to_string();
     }
+    if let Some(at) = director.warmup_ends_at {
+        return format!("^3Warmup - race in {}s", ui.countdown(at));
+    }
     let track = director.combo.map(|combo| combo.track);
     let upcoming = director.next;
     // Only worth naming if it's a different track.
@@ -427,6 +430,12 @@ mod tests {
             ..racing
         };
         assert_eq!(round(last), "^7race 2 of 2 ^8- then ^7AS1");
+
+        let warming_up = RaceDirectorStatus {
+            warmup_ends_at: secs(45),
+            ..racing
+        };
+        assert_eq!(round(warming_up), "^3Warmup - race in 45s");
 
         // Counting down: a restart, or the next track on the last race.
         let restarting = RaceDirectorStatus {

@@ -158,6 +158,7 @@ async fn main() -> Result<(), HostError> {
             .laps(RaceLaps::Laps(1))
             .times(times.iter().copied())
             .vehicles(cars.iter().copied())
+            .warmup(Duration::from_secs(180))
             .races(1)
     };
     let ladder = ladder_cars();
