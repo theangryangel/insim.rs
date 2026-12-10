@@ -23,8 +23,9 @@ use insim::{
 
 use crate::kitcar::{Context, Effects, Input, Service};
 
-/// Cancels every vote for one of its actions as soon as LFS reports it
-/// (`/vote cancel`, as `TINY_VTC`). Votes for anything else go ahead.
+/// Cancels player votes for one of its actions as soon as LFS reports them
+/// (`/vote cancel`, as `TINY_VTC`). Host actions (UCID 0) and votes for anything
+/// else go ahead, allowing director-initiated restarts.
 #[derive(Debug, Clone)]
 pub struct NoVote {
     actions: Vec<VtnAction>,
@@ -52,9 +53,10 @@ impl Service for NoVote {
 
     fn update(&mut self, input: Input<Infallible>, _: &Context<'_>) -> Effects<Infallible> {
         match input {
+            // Host actions must pass through, including director restarts.
             // `None` is a vote being withdrawn or cancelled: nothing to stop.
             Input::Packet(Packet::Vtn(Vtn { action, ucid, .. }))
-                if action != VtnAction::None && self.actions.contains(&action) =>
+                if !ucid.local() && action != VtnAction::None && self.actions.contains(&action) =>
             {
                 tracing::info!(?action, %ucid, "cancelling a vote");
                 let effects = Effects::new().packet(TinyType::Vtc);
@@ -118,6 +120,33 @@ mod tests {
         let cx = Context::new(&world, Instant::now());
         let mut no_vote = NoVote::new([VtnAction::None]);
         assert!(no_vote.update(vote(VtnAction::None), &cx).is_empty());
+    }
+
+    #[test]
+    fn host_actions_are_never_cancelled() {
+        let world = World::new();
+        let cx = Context::new(&world, Instant::now());
+        let mut no_vote =
+            NoVote::new([VtnAction::Restart, VtnAction::Qualify]).message("no player restarts");
+        for action in [
+            VtnAction::Restart,
+            VtnAction::Qualify,
+            VtnAction::End,
+            VtnAction::None,
+        ] {
+            let effects = no_vote.update(
+                Input::Packet(
+                    Vtn {
+                        ucid: ConnectionId(0),
+                        action,
+                        ..Default::default()
+                    }
+                    .into(),
+                ),
+                &cx,
+            );
+            assert!(effects.is_empty());
+        }
     }
 
     #[test]
