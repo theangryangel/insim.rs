@@ -110,6 +110,7 @@ impl<Msg> std::fmt::Debug for NodeKind<Msg> {
 pub struct Node<Msg> {
     pub(super) style: Option<taffy::Style>,
     pub(super) kind: NodeKind<Msg>,
+    pub(super) always_on: bool,
 }
 
 impl<Msg> Node<Msg> {
@@ -122,6 +123,7 @@ impl<Msg> Node<Msg> {
                 visible: false,
                 bstyle: BtnStyle::default(),
             },
+            always_on: false,
         }
     }
 
@@ -134,6 +136,7 @@ impl<Msg> Node<Msg> {
                 visible: true,
                 bstyle,
             },
+            always_on: false,
         }
     }
 
@@ -149,6 +152,7 @@ impl<Msg> Node<Msg> {
                 bstyle,
                 typein: None,
             },
+            always_on: false,
         }
     }
 
@@ -163,6 +167,7 @@ impl<Msg> Node<Msg> {
                 bstyle,
                 typein: None,
             },
+            always_on: false,
         }
     }
 
@@ -182,6 +187,7 @@ impl<Msg> Node<Msg> {
                 bstyle,
                 typein: Some((limit, Arc::new(move |text| Action::Own(mapper(text))))),
             },
+            always_on: false,
         }
     }
 
@@ -190,6 +196,7 @@ impl<Msg> Node<Msg> {
         Self {
             style: Default::default(),
             kind: NodeKind::Empty,
+            always_on: false,
         }
     }
 
@@ -200,6 +207,15 @@ impl<Msg> Node<Msg> {
             *key = Some(val.into());
         }
 
+        self
+    }
+
+    /// Keep this button visible in all LFS screens (`BtnInst::ALWAYSON`).
+    ///
+    /// When set on a container or background, applies to all of its
+    /// descendants as well.
+    pub fn always_on(mut self) -> Self {
+        self.always_on = true;
         self
     }
 
@@ -851,6 +867,7 @@ impl<Msg> Node<Msg> {
         Node {
             kind,
             style: self.style,
+            always_on: self.always_on,
         }
     }
 }
