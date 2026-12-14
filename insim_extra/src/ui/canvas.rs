@@ -6,7 +6,7 @@ use std::{
 use insim::{
     Packet,
     identifiers::{ClickId, ConnectionId, RequestId},
-    insim::{Bfn, BfnType, Btn, BtnStyleFlags},
+    insim::{Bfn, BfnType, Btn, BtnInst, BtnStyleFlags},
 };
 
 use super::{
@@ -97,6 +97,7 @@ impl<M: Clone + 'static> Canvas<M> {
         let root_id = Self::visit(
             root,
             0,
+            false,
             self.ucid,
             &self.buttons,
             &mut pool,
@@ -170,6 +171,7 @@ impl<M: Clone + 'static> Canvas<M> {
             btn.w.hash(&mut hasher);
             btn.h.hash(&mut hasher);
             btn.bstyle.hash(&mut hasher);
+            btn.inst.hash(&mut hasher);
             let rendered_hash = hasher.finish();
 
             let prev_state = self.buttons.get(&stable_hash);
@@ -257,6 +259,7 @@ impl<M: Clone + 'static> Canvas<M> {
     fn visit(
         node: Node<M>,
         parent_hash: u64,
+        inherited_always_on: bool,
         ucid: ConnectionId,
         buttons: &HashMap<u64, ButtonState>,
         pool: &mut ClickIdPool,
@@ -265,6 +268,13 @@ impl<M: Clone + 'static> Canvas<M> {
         node_map: &mut Vec<(taffy::NodeId, u64, Btn)>,
         click_map: &mut HashMap<ClickId, ButtonBinding<M>>,
     ) -> Option<taffy::NodeId> {
+        let always_on = inherited_always_on || node.always_on;
+        let inst = if always_on {
+            BtnInst::ALWAYSON
+        } else {
+            BtnInst::empty()
+        };
+
         match node.kind {
             NodeKind::Container {
                 children,
@@ -307,6 +317,7 @@ impl<M: Clone + 'static> Canvas<M> {
                             Self::visit(
                                 child,
                                 my_hash,
+                                always_on,
                                 ucid,
                                 buttons,
                                 pool,
@@ -335,6 +346,7 @@ impl<M: Clone + 'static> Canvas<M> {
                                 ucid,
                                 reqi: RequestId(click_id.0),
                                 clickid: click_id,
+                                inst,
                                 bstyle,
                                 ..Default::default()
                             },
@@ -378,6 +390,7 @@ impl<M: Clone + 'static> Canvas<M> {
                                 ucid,
                                 reqi: RequestId(click_id.0),
                                 clickid: click_id,
+                                inst,
                                 bstyle,
                                 ..Default::default()
                             },
@@ -452,6 +465,7 @@ impl<M: Clone + 'static> Canvas<M> {
                         ucid,
                         reqi: RequestId(click_id.0),
                         clickid: click_id,
+                        inst,
                         typein: typein_limit,
                         bstyle,
                         ..Default::default()
@@ -1009,5 +1023,40 @@ mod tests {
             inner_bg.clickid,
             child.clickid
         );
+    }
+
+    #[test]
+    fn always_on_cascades_and_reconciles_changes() {
+        let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
+        let root = Node::container().flex_col().with_children([
+            label("normal"),
+            Node::background(BtnStyle::default().dark())
+                .w(20)
+                .h(20)
+                .always_on()
+                .with_child(label("child")),
+        ]);
+
+        let diff = canvas.reconcile(root).unwrap();
+        let inst = |text: &str| diff.update.iter().find(|b| b.text == text).unwrap().inst;
+        assert_eq!(inst("normal"), BtnInst::empty());
+        assert_eq!(inst(""), BtnInst::ALWAYSON);
+        assert_eq!(inst("child"), BtnInst::ALWAYSON);
+
+        let updated = canvas
+            .reconcile(
+                Node::container().flex_col().with_children([
+                    label("normal").always_on(),
+                    Node::background(BtnStyle::default().dark())
+                        .w(20)
+                        .h(20)
+                        .always_on()
+                        .with_child(label("child")),
+                ]),
+            )
+            .unwrap();
+        assert_eq!(updated.update.len(), 1);
+        assert_eq!(updated.update[0].text, "normal");
+        assert_eq!(updated.update[0].inst, BtnInst::ALWAYSON);
     }
 }
