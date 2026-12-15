@@ -162,48 +162,12 @@ fn build_spline(selection: &[ObjectInfo], config: BuildConfig) -> Result<Vec<Obj
         "lateral_offset must be a finite number"
     );
 
-    let prototype = selection.first().unwrap();
+    let prototype = &selection[0];
     let proto_heading = prototype.heading().unwrap_or(ObjectHeading::NORTH);
     let floating = prototype.floating().unwrap_or(false);
 
-    let steps_per_segment = 100usize;
-
-    let first = selection
-        .first()
-        .map(|obj| obj.position().to_dvec3_metres())
-        .unwrap();
-    let last = selection
-        .last()
-        .map(|obj| obj.position().to_dvec3_metres())
-        .unwrap();
-
-    let mut points = Vec::with_capacity(selection.len() + 2);
-    points.push(first);
-    points.extend(selection.iter().map(|obj| obj.position().to_dvec3_metres()));
-    points.push(last);
-
-    let initial_tangent = spline::normalize_or_fallback(
-        points[2] - points[1],
-        spline::heading_to_forward(proto_heading).extend(0.0),
-    );
-    let (lut, total_len) = spline::build_lut(&points, steps_per_segment, initial_tangent);
-
-    ensure!(
-        total_len > f64::EPSILON,
-        "guide points produce zero horizontal path length"
-    );
-
-    let get_spline_pos = |d_target: f64| -> DVec3 {
-        let entry = spline::sample_lut(&lut, d_target);
-        let max_seg_idx = points.len().saturating_sub(4);
-        let mut seg_idx = entry.t.floor() as usize;
-        let mut local_t = entry.t.fract();
-        if seg_idx > max_seg_idx {
-            seg_idx = max_seg_idx;
-            local_t = 1.0;
-        }
-        spline::catmull_rom(&points[seg_idx..seg_idx + 4], local_t)
-    };
+    let path = spline::SplinePath::from_selection(selection, 100, proto_heading)?;
+    let total_len = path.total_len();
 
     let max_idx = mode_max_index(config.mode);
     let mut output = Vec::new();
@@ -211,11 +175,9 @@ fn build_spline(selection: &[ObjectInfo], config: BuildConfig) -> Result<Vec<Obj
     let mut seq = 0usize;
 
     while current_distance <= total_len + f64::EPSILON {
-        let entry = spline::sample_lut(&lut, current_distance);
-        let pos = get_spline_pos(current_distance);
+        let (pos, tangent) = path.sample(current_distance);
 
-        let heading =
-            spline::heading_from_vec2_or_fallback(entry.tangent.truncate(), proto_heading);
+        let heading = spline::heading_from_vec2_or_fallback(tangent.truncate(), proto_heading);
 
         let fwd = spline::heading_to_forward(heading);
         let right = DVec2::new(fwd.y, -fwd.x); // 90° clockwise

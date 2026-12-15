@@ -3,7 +3,8 @@
 //! The page number is the component's own, per player; the standings come
 //! from ZINC on every render, so they stay current while it's open.
 
-use insim_extra::ui::{self, Component, Effects, Node, Ui, components::style};
+use insim::insim::BtnStyle;
+use insim_extra::ui::{self, Component, Effects, Node, Ui};
 
 use crate::zinc::Zinc;
 
@@ -61,23 +62,51 @@ impl Component for Leaderboard {
                 .map(|(i, (uname, driver))| format!("^7{}. {uname} ^8- ^2{}", i + 1, driver.points))
                 .collect()
         };
-        // An arrow that can't go anywhere is drawn, but not clickable.
+        let inner = WIDTH - 2;
         let arrow = |label: &str, enabled: bool, msg: TopMsg| {
             if enabled {
-                ui::clickable(label, style::panel(), msg)
+                ui::clickable(label, BtnStyle::default().dark().white(), msg)
             } else {
-                ui::text(label, style::muted())
+                ui::text(label, BtnStyle::default().dark().grey())
             }
-            .w(10)
+            .size(10, 5)
         };
-        ui::components::dialog("Top drivers")
-            .width(WIDTH)
-            .aside(format!("page {} of {pages}", page + 1))
-            .lines(rows)
-            .button(arrow("<", page > 0, TopMsg::Prev))
-            .button(ui::clickable("Close", style::action(), TopMsg::Close))
-            .button(arrow(">", page + 1 < pages, TopMsg::Next))
-            .build()
+        let header = ui::row([
+            ui::text("Top drivers", BtnStyle::default().yellow().align_left())
+                .flex_grow(1)
+                .h(5),
+            ui::text(
+                format!("page {} of {pages}", page + 1),
+                BtnStyle::default().white().align_right(),
+            )
+            .size(20, 5),
+        ])
+        .w(inner)
+        .mb(1);
+        let body = rows.into_iter().map(|line| {
+            ui::text(line, BtnStyle::default().white().align_left())
+                .w(inner)
+                .h(5)
+        });
+        let footer = ui::row([
+            arrow("<", page > 0, TopMsg::Prev),
+            ui::clickable("Close", BtnStyle::default().dark().green(), TopMsg::Close)
+                .flex_grow(1)
+                .h(5),
+            arrow(">", page + 1 < pages, TopMsg::Next),
+        ])
+        .w(inner)
+        .gap(1)
+        .mt(1);
+
+        ui::background(BtnStyle::default().light())
+            .w(WIDTH)
+            .flex()
+            .flex_col()
+            .p(1)
+            .with_child(header)
+            .with_children(body)
+            .with_child(footer)
             .position_absolute()
             .top(50)
             .left((200 - WIDTH) / 2)

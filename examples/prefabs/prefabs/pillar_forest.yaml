@@ -4,8 +4,7 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ConeTall1
   xyz:
@@ -13,8 +12,7 @@
     y: -40
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ConeTall1
   xyz:
@@ -22,8 +20,7 @@
     y: 40
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # Row 1: y=0 blocked
 - !ConcretePillar
@@ -34,8 +31,7 @@
   x: Half
   y: Half
   height: M2_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -44,8 +40,7 @@
   x: Half
   y: Half
   height: M2_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -54,8 +49,7 @@
   x: Half
   y: Half
   height: M2_00
-  heading:
-    radians: 0.0
+  heading: 128
 # Row 2: tight inner gates at y=±24
 - !ConcretePillar
   xyz:
@@ -65,8 +59,7 @@
   x: Half
   y: Half
   height: M2_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 80
@@ -75,8 +68,7 @@
   x: Half
   y: Half
   height: M2_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 80
@@ -85,8 +77,7 @@
   x: Half
   y: Half
   height: M2_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 80
@@ -95,8 +86,7 @@
   x: Half
   y: Half
   height: M2_00
-  heading:
-    radians: 0.0
+  heading: 128
 # Row 3: y=0 blocked again
 - !ConcretePillar
   xyz:
@@ -106,8 +96,7 @@
   x: Half
   y: Half
   height: M2_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 160
@@ -116,8 +105,7 @@
   x: Half
   y: Half
   height: M2_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 160
@@ -126,8 +114,7 @@
   x: Half
   y: Half
   height: M2_00
-  heading:
-    radians: 0.0
+  heading: 128
 # 3. wedge_gates
 # Alternating ConcreteWedge chicane gates: each wedge blocks one half of the
 # road from a different side, forcing a full S-weave through three gates.

@@ -6,16 +6,14 @@
   colour: Red
   length: Four
   height: M1_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !Cone1
   xyz:
     x: 0
     y: 24
     z: 0
   colour: Blue
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ChalkLine
   xyz:
@@ -23,8 +21,7 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ConcreteWall
   xyz:
@@ -34,14 +31,12 @@
   colour: Blue
   length: Four
   height: M1_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !Cone1
   xyz:
     x: 128
     y: -24
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false

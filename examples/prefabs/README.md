@@ -4,41 +4,27 @@ Prefab toolbox for Live for Speed layout editing via InSim.
 
 Features:
 
-- Spawn prefabs at the current selection anchor (first selected object).
+- Spawn prefabs directly onto your Shift+U cursor as a movable/rotatable clipboard ghost (no pre-selected object required; uses selection anchor, last `O` cursor position, or ground in front of the camera via `GetZ`).
 - Save the current multi-object selection to YAML as a new prefab.
 - Reload prefab definitions from disk.
-- Paint ad-hoc text using painted letter objects.
+- Paint ad-hoc text using painted letter objects or letterboard signs (`LetterboardWY` / `LetterboardRB`) without needing a pre-selected anchor.
 - Distribute objects evenly along a spline (read: curve) defined by the current selection.
 - Build concrete ramps from selected guide objects.
+- Build and rebuild linear arrays (straight line / staircase / stack) and radial arrays, jiggle / reverse-jiggle selections, nudge X/Y/Z + Drop to Ground (`GetZ`) + Level Z, and orbit/rotate Top Down and Side View cameras by 90°.
 
 ## Usage
 
+- Standalone: run the compiled binary directly (defaults to `--addr 127.0.0.1:29999 --prefabs ./prefabs`).
 - `cargo run -- --help`
-- Example: `cargo run -- --addr 127.0.0.1:29999 --prefabs ./prefabs.yaml`
-- A starter `prefabs.yaml` is included in this directory.
+- Example: `cargo run -- --addr 127.0.0.1:29999 --prefabs ./prefabs`
+- Build standalone binary: `cargo build --release`
 
 ### Toolbox
 
-- The UI uses a launcher/inspector flow.
-  - Launcher: quick actions plus tool entry points.
-  - Inspector: configure that tool and run actions, then go back.
-- Launcher quick actions:
-  - Spline Distribution: distribute objects along the selection path in a curve (or straight line).
-    - First object defines direction; ensure it points to the next object.
-    - Select in the order you want the spline to travel; multi-selection may not preserve order.
-    - Distribution requires at least two selected objects and a positive spacing value.
-  - Paint Text: type a string to paint letters starting at the selection anchor.
-  - Rotate Selection: type a rotation in degrees.
-- Prefabs inspector: reload YAML, save selection, spawn prefabs (replaces selection).
-  - The first selected object is treated as the anchor for placement.
-  - For floating items you must have an anchor to work reliably.
-- Ramp inspector: build a concrete ramp from selected guide objects.
-  - Uses the first selected concrete slab or concrete ramp as the style prototype if available.
-  - Spacing is derived from the prototype length (2m, 4m, 8m, or 16m).
-  - Mode `Grade (Along Path)` uses concrete ramps for grade and concrete slabs for flat sections.
-  - Mode `Bank (Across Path)` uses concrete slabs with pitch for banking.
-- Nudge inspector: set distance then nudge N/W/S/E.
-- Options inspector: toggle compass and selection info.
+- The UI uses a 3-tab sidebar (`Build` | `Edit` | `View`) with a `Sel | Undo | H` header (`H` collapses the entire menu to a single square button).
+- **Build**: `Prefabs` dialog (centred on the anchor in XY, searchable, auto-closes on pick), `Save Selection`, `Paint Text`, `Signs Text`, plus `Linear` array, `Radial` array, `Spline` distribution (all with Rebuild), `Ramp` (Grade / Bank), and `Grid` (Start Grid / Pit / Pit Box).
+- **Edit**: `Rotate`, `Rotate Each`, `Parallel Copy`, `Mirror X/Y`, `Jiggle` / `Rev Jiggle`, `Flip 180°`, `Match Hdg`, `Snap (deg)`, `Straighten`, `Replace w/ 1st`, and the Nudge pad (`N/S/E/W`, `Up/Down Z`, `Drop Ground`, `Level Z`).
+- **View**: `Top Down`, `Side View`, `+90°` camera rotation, plus `Compass` and `Selected Objects` toggles.
 
 ## Prefab YAML schema
 

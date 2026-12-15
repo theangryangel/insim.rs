@@ -6,8 +6,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -16,8 +15,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -26,8 +24,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -36,8 +33,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -46,8 +42,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -56,8 +51,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -66,8 +60,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -76,8 +69,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -86,8 +78,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -96,8 +87,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -106,8 +96,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -116,8 +105,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -126,8 +114,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -136,5 +123,4 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128

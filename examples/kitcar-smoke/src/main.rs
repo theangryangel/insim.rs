@@ -103,19 +103,37 @@ impl Component for HelpDialog {
         if !self.open {
             return ui::empty();
         }
-        ui::components::dialog("Commands")
-            .width(54)
-            .lines(
-                Cmd::COMMANDS
-                    .iter()
-                    .map(|cmd| format!("^7!{cmd} ^8- {}", cmd.help())),
+        let width = 54;
+        let inner = width - 2;
+        ui::background(insim::insim::BtnStyle::default().light())
+            .w(width)
+            .flex()
+            .flex_col()
+            .p(1)
+            .with_child(
+                ui::text(
+                    "Commands",
+                    insim::insim::BtnStyle::default().yellow().align_left(),
+                )
+                .size(inner, 5)
+                .mb(1),
             )
-            .button(ui::clickable(
-                "Close",
-                ui::components::style::action(),
-                DialogMsg::Close,
-            ))
-            .build()
+            .with_children(Cmd::COMMANDS.iter().map(|cmd| {
+                ui::text(
+                    format!("^7!{cmd} ^8- {}", cmd.help()),
+                    insim::insim::BtnStyle::default().white().align_left(),
+                )
+                .size(inner, 5)
+            }))
+            .with_child(
+                ui::clickable(
+                    "Close",
+                    insim::insim::BtnStyle::default().dark().green(),
+                    DialogMsg::Close,
+                )
+                .size(inner, 5)
+                .mt(1),
+            )
             .position_absolute()
             .top(60)
             .left(73)

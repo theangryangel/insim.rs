@@ -4,8 +4,7 @@
     y: 0
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ChalkLine
   xyz:
@@ -13,8 +12,7 @@
     y: 0
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ConcreteRamp
   xyz:
@@ -24,8 +22,7 @@
   width: Four
   length: Sixteen
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteWall
   xyz:
     x: 0
@@ -34,8 +31,7 @@
   colour: Grey
   length: Sixteen
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteWall
   xyz:
     x: 0
@@ -44,8 +40,7 @@
   colour: Grey
   length: Sixteen
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 # Landing zone grid
 - !TyreStack4Big
   xyz:
@@ -53,8 +48,7 @@
     y: -48
     z: 0
   colour: Green
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -62,8 +56,7 @@
     y: 0
     z: 0
   colour: Green
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -71,8 +64,7 @@
     y: 48
     z: 0
   colour: Green
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -80,8 +72,7 @@
     y: -48
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -89,8 +80,7 @@
     y: 0
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -98,8 +88,7 @@
     y: 48
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # 10. ambulance_slalom
 # Four ambulances parked at 45° angles, alternating sides, acting as gates.

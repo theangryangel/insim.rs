@@ -5,8 +5,7 @@
     z: 0
   colour: Yellow
   character: E
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -15,8 +14,7 @@
     z: 0
   colour: Yellow
   character: C
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -25,8 +23,7 @@
     z: 0
   colour: Yellow
   character: G
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -35,8 +32,7 @@
     z: 0
   colour: Yellow
   character: L
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -45,8 +41,7 @@
     z: 0
   colour: Yellow
   character: A
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -55,8 +50,7 @@
     z: 0
   colour: Yellow
   character: O
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -65,8 +59,7 @@
     z: 0
   colour: Yellow
   character: N
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -75,8 +68,7 @@
     z: 0
   colour: Yellow
   character: C
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -85,8 +77,7 @@
     z: 0
   colour: Yellow
   character: R
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -95,8 +86,7 @@
     z: 0
   colour: Yellow
   character: K
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -105,8 +95,7 @@
     z: 0
   colour: Yellow
   character: A
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -115,8 +104,7 @@
     z: 0
   colour: Yellow
   character: W
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -125,8 +113,7 @@
     z: 0
   colour: Yellow
   character: C
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -135,8 +122,7 @@
     z: 0
   colour: Yellow
   character: O
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -145,8 +131,7 @@
     z: 0
   colour: Yellow
   character: R
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false
 - !PaintLetters
   xyz:
@@ -155,6 +140,5 @@
     z: 0
   colour: Yellow
   character: K
-  heading:
-    radians: -2.6998061866787286
+  heading: 18
   floating: false

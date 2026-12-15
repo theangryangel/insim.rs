@@ -1,16 +1,27 @@
 use std::{cell::Cell, marker::PhantomData};
 
 use insim::insim::BtnStyle;
-use insim_extra::ui;
+use insim_extra::ui::{self, Component, Effects, Ui};
 
-pub const PAGE_SIZE: usize = 20;
+pub const PAGE_SIZE: usize = 15;
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ScrollList<Item> {
     offset: usize,
     filter: String,
     last_filtered_count: Cell<usize>,
     _marker: PhantomData<Item>,
+}
+
+impl<Item> Default for ScrollList<Item> {
+    fn default() -> Self {
+        Self {
+            offset: 0,
+            filter: String::new(),
+            last_filtered_count: Cell::new(0),
+            _marker: PhantomData,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -21,21 +32,17 @@ pub enum ScrollMsg {
     ItemClicked(usize),
 }
 
-/// Renders a single item (given its index) into a UI node.
-pub type RenderItemFn<Item> = Box<dyn Fn(&Item, usize) -> ui::Node<ScrollMsg>>;
-/// Returns whether an item matches the current filter string.
-pub type FilterItemFn<Item> = Box<dyn Fn(&Item, &str) -> bool>;
-
 pub struct ScrollListProps<'a, Item> {
     pub items: &'a [Item],
-    pub render_item: RenderItemFn<Item>,
-    pub filter_item: FilterItemFn<Item>,
+    pub label: fn(&Item) -> &str,
 }
 
-// An owned child: the toolbox holds it as a field, maps its messages with
-// `Node::map` and forwards them here.
-impl<Item: 'static> ScrollList<Item> {
-    pub fn update(&mut self, msg: ScrollMsg) {
+impl<Item: Send + Sync + 'static> Component for ScrollList<Item> {
+    type Msg = ScrollMsg;
+    type Out = usize;
+    type Props<'a> = ScrollListProps<'a, Item>;
+
+    fn update(&mut self, msg: ScrollMsg) -> Effects<ScrollMsg, usize> {
         match msg {
             ScrollMsg::Up => self.offset = self.offset.saturating_sub(1),
             ScrollMsg::Down => {
@@ -47,94 +54,82 @@ impl<Item: 'static> ScrollList<Item> {
                 self.filter = text;
                 self.offset = 0;
             },
-            ScrollMsg::ItemClicked(_) => {},
+            ScrollMsg::ItemClicked(idx) => return Effects::new().emit(idx),
         }
+        Effects::none()
     }
 
-    pub fn render(&self, props: ScrollListProps<'_, Item>) -> ui::Node<ScrollMsg> {
+    fn render(&self, props: Self::Props<'_>, _: &mut Ui<'_, ScrollMsg>) -> ui::Node<ScrollMsg> {
+        let needle = self.filter.to_lowercase();
         let filtered: Vec<(usize, &Item)> = props
             .items
             .iter()
             .enumerate()
-            .filter(|(_, item)| (props.filter_item)(item, &self.filter))
+            .filter(|(_, item)| (props.label)(item).to_lowercase().contains(&needle))
             .collect();
 
         let len = filtered.len();
         self.last_filtered_count.set(len);
-
-        let end = (self.offset + PAGE_SIZE).min(len);
-        let visible = &filtered[self.offset..end];
-        let needs_scroll = len > PAGE_SIZE;
+        let offset = self.offset.min(len.saturating_sub(PAGE_SIZE));
+        let end = (offset + PAGE_SIZE).min(len);
 
         let filter_label = if self.filter.is_empty() {
             "Filter...".to_string()
         } else {
             format!("Filter: {}", self.filter)
         };
-
         let filter_input = ui::typein(
             filter_label,
-            BtnStyle::style_interactive(),
+            BtnStyle::default().dark().white(),
             64,
             ScrollMsg::Filter,
         )
         .block()
-        .h(5.);
+        .h(5);
 
-        let item_col = visible.iter().fold(
-            ui::container().flex().flex_col().flex_grow(1.0),
-            |col, (orig_idx, item)| col.with_child((props.render_item)(item, *orig_idx)),
-        );
+        let item_col = ui::col(filtered[offset..end].iter().map(|(idx, item)| {
+            ui::clickable(
+                (props.label)(item),
+                BtnStyle::default().dark().white().align_left(),
+                ScrollMsg::ItemClicked(*idx),
+            )
+            .key(format!("prefab-{idx}"))
+            .h(5)
+        }))
+        .flex_grow(1);
 
-        let items_row = if !needs_scroll {
+        let items_row = if len <= PAGE_SIZE {
             item_col
         } else {
-            let up_btn = if self.offset > 0 {
-                ui::clickable("\u{25b2}", BtnStyle::style_interactive(), ScrollMsg::Up)
-                    .key("scroll-up")
-                    .h(5.)
-            } else {
-                ui::text("\u{25b2}", BtnStyle::style_unavailable())
-                    .key("scroll-up")
-                    .h(5.)
+            let arrow = |sym: &'static str, key: &'static str, enabled: bool, msg: ScrollMsg| {
+                let node = if enabled {
+                    ui::clickable(sym, BtnStyle::default().dark().white(), msg)
+                } else {
+                    ui::text(sym, BtnStyle::default().dark().grey())
+                };
+                node.key(key).h(5)
             };
 
-            let indicator = ui::text(
-                format!("{}/{}", self.offset + 1, len.saturating_sub(PAGE_SIZE) + 1),
-                BtnStyle::style_readonly(),
-            )
-            .key("scroll-indicator")
-            .h(5.);
+            let sidebar = ui::col([
+                arrow("\u{25b2}", "scroll-up", offset > 0, ScrollMsg::Up),
+                ui::text(
+                    format!("{}/{}", offset + 1, len.saturating_sub(PAGE_SIZE) + 1),
+                    BtnStyle::default().white(),
+                )
+                .key("scroll-indicator")
+                .h(5),
+                arrow(
+                    "\u{25bc}",
+                    "scroll-down",
+                    offset + PAGE_SIZE < len,
+                    ScrollMsg::Down,
+                ),
+            ])
+            .w(8);
 
-            let down_btn = if self.offset + PAGE_SIZE < len {
-                ui::clickable("\u{25bc}", BtnStyle::style_interactive(), ScrollMsg::Down)
-                    .key("scroll-down")
-                    .h(5.)
-            } else {
-                ui::text("\u{25bc}", BtnStyle::style_unavailable())
-                    .key("scroll-down")
-                    .h(5.)
-            };
-
-            let sidebar = ui::container()
-                .flex()
-                .flex_col()
-                .w(8.)
-                .with_child(up_btn)
-                .with_child(indicator)
-                .with_child(down_btn);
-
-            ui::container()
-                .flex()
-                .flex_row()
-                .with_child(item_col)
-                .with_child(sidebar)
+            ui::row([item_col, sidebar]).gap(1)
         };
 
-        ui::container()
-            .flex()
-            .flex_col()
-            .with_child(filter_input)
-            .with_child(items_row)
+        ui::col([filter_input, items_row]).gap(1)
     }
 }

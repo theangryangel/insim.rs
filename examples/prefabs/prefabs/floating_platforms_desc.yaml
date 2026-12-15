@@ -6,8 +6,7 @@
   width: Four
   length: Four
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: 65
@@ -16,8 +15,7 @@
   width: Four
   length: Four
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: 102
@@ -26,8 +24,7 @@
   width: Four
   length: Four
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: 65
@@ -36,8 +33,7 @@
   width: Four
   length: Four
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: 0
@@ -46,8 +42,7 @@
   width: Four
   length: Four
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: -20
@@ -56,8 +51,7 @@
   width: Four
   length: Four
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: -42
@@ -66,5 +60,4 @@
   width: Four
   length: Four
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0

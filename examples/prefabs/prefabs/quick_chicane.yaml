@@ -4,8 +4,7 @@
     y: 0
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4
   xyz:
@@ -13,8 +12,7 @@
     y: 16
     z: 0
   colour: Blue
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4
   xyz:
@@ -22,8 +20,7 @@
     y: -16
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4
   xyz:
@@ -31,8 +28,7 @@
     y: 16
     z: 0
   colour: Blue
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ChalkLine
   xyz:
@@ -40,8 +36,7 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ChalkLine
   xyz:
@@ -49,8 +44,7 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ChalkLine
   xyz:
@@ -58,6 +52,5 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false

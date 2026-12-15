@@ -1,13 +1,78 @@
 use std::cmp::Ordering;
 
+use anyhow::{Result, ensure};
 use glam::{DVec2, DVec3};
-use insim::core::heading::ObjectHeading;
+use insim::{core::heading::ObjectHeading, insim::ObjectInfo};
 
 #[derive(Debug, Clone, Copy)]
 pub struct LutEntry {
     pub t: f64,
     pub distance: f64,
     pub tangent: DVec3,
+}
+
+#[derive(Debug)]
+pub struct SplinePath {
+    points: Vec<DVec3>,
+    lut: Vec<LutEntry>,
+    total_len: f64,
+}
+
+impl SplinePath {
+    pub fn from_selection(
+        selection: &[ObjectInfo],
+        steps_per_segment: usize,
+        fallback_heading: ObjectHeading,
+    ) -> Result<Self> {
+        ensure!(selection.len() >= 2, "select at least two guide objects");
+        let steps_per_segment = steps_per_segment.max(1);
+
+        let first = selection[0].position().to_dvec3_metres();
+        let last = selection[selection.len() - 1].position().to_dvec3_metres();
+
+        let mut points = Vec::with_capacity(selection.len() + 2);
+        points.push(first);
+        points.extend(selection.iter().map(|obj| obj.position().to_dvec3_metres()));
+        points.push(last);
+
+        let initial_tangent = normalize_or_fallback(
+            points[2] - points[1],
+            heading_to_forward(fallback_heading).extend(0.0),
+        );
+        let (lut, total_len) = build_lut(&points, steps_per_segment, initial_tangent);
+
+        ensure!(
+            total_len > f64::EPSILON,
+            "guide points produce zero horizontal path length"
+        );
+
+        Ok(Self {
+            points,
+            lut,
+            total_len,
+        })
+    }
+
+    pub fn total_len(&self) -> f64 {
+        self.total_len
+    }
+
+    pub fn sample(&self, target_distance: f64) -> (DVec3, DVec3) {
+        let entry = sample_lut(&self.lut, target_distance);
+        let max_seg_idx = self.points.len().saturating_sub(4);
+        let mut seg_idx = entry.t.floor() as usize;
+        let mut local_t = entry.t.fract();
+        if seg_idx > max_seg_idx {
+            seg_idx = max_seg_idx;
+            local_t = 1.0;
+        }
+        let pos = catmull_rom(&self.points[seg_idx..seg_idx + 4], local_t);
+        (pos, entry.tangent)
+    }
+
+    pub fn sample_pos(&self, target_distance: f64) -> DVec3 {
+        self.sample(target_distance).0
+    }
 }
 
 /// Centripetal Catmull-Rom interpolation over 4 consecutive points.
