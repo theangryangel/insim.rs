@@ -6,8 +6,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 32
@@ -16,8 +15,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: -32
@@ -26,8 +24,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 64
@@ -36,8 +33,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: -64
@@ -46,8 +42,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: 32
@@ -56,8 +51,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 64
@@ -66,8 +60,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteSlab
   xyz:
     x: 96
@@ -76,8 +69,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: 0
@@ -86,8 +78,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: -32
@@ -96,8 +87,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 64
@@ -106,8 +96,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: 96
@@ -116,8 +105,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteSlab
   xyz:
     x: 32
@@ -126,8 +114,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 32
@@ -136,8 +123,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 96
@@ -146,8 +132,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteSlab
   xyz:
     x: 0
@@ -156,8 +141,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: -32
@@ -166,8 +150,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 64
@@ -176,8 +159,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: 0
@@ -186,8 +168,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 64
@@ -196,8 +177,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteSlab
   xyz:
     x: 96
@@ -206,8 +186,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: 0
@@ -216,8 +195,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 32
@@ -226,8 +204,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 96
@@ -236,8 +213,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteSlab
   xyz:
     x: 32
@@ -246,8 +222,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlab
   xyz:
     x: 64
@@ -256,8 +231,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteSlab
   xyz:
     x: 96
@@ -266,8 +240,7 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteSlab
   xyz:
     x: -64
@@ -276,5 +249,4 @@
   width: Two
   length: Two
   pitch: Deg0
-  heading:
-    radians: -3.141592653589793
+  heading: 0

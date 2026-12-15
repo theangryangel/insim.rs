@@ -9,8 +9,7 @@
     y: -40
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4
   xyz:
@@ -18,8 +17,7 @@
     y: -32
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4
   xyz:
@@ -27,8 +25,7 @@
     y: -40
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4
   xyz:
@@ -36,8 +33,7 @@
     y: -32
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # Right-side stacks (y positive) - offset by half a period for the weave
 - !TyreStack4
@@ -46,8 +42,7 @@
     y: 40
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4
   xyz:
@@ -55,8 +50,7 @@
     y: 32
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4
   xyz:
@@ -64,8 +58,7 @@
     y: 40
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4
   xyz:
@@ -73,8 +66,7 @@
     y: 32
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # Entry chalk to show the channel mouth
 - !ChalkAhead
@@ -83,6 +75,5 @@
     y: 0
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false

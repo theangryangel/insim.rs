@@ -108,21 +108,41 @@ pub struct Prefab {
 }
 
 impl Prefab {
+    /// Place the prefab centred in XY on `anchor`, with its lowest Z resting on `anchor.z`.
     pub fn place_at_anchor(&self, anchor: ObjectCoordinate) -> Vec<ObjectInfo> {
+        if self.objects.is_empty() {
+            return Vec::new();
+        }
+
+        let (mut min_x, mut max_x) = (i32::MAX, i32::MIN);
+        let (mut min_y, mut max_y) = (i32::MAX, i32::MIN);
+        let mut min_z = i32::MAX;
+        for obj in &self.objects {
+            let p = obj.position();
+            min_x = min_x.min(i32::from(p.x));
+            max_x = max_x.max(i32::from(p.x));
+            min_y = min_y.min(i32::from(p.y));
+            max_y = max_y.max(i32::from(p.y));
+            min_z = min_z.min(i32::from(p.z));
+        }
+        let center_x = (min_x + max_x) / 2;
+        let center_y = (min_y + max_y) / 2;
+
         self.objects
             .iter()
             .cloned()
             .map(|mut obj| {
+                let was_floating = obj.floating().unwrap_or(false);
                 let new_z = {
                     let pos = obj.position_mut();
-                    pos.x = crate::clamp_i16(i32::from(anchor.x) + i32::from(pos.x));
-                    pos.y = crate::clamp_i16(i32::from(anchor.y) + i32::from(pos.y));
-                    let z = crate::clamp_u8(i32::from(anchor.z) + i32::from(pos.z));
+                    pos.x = crate::clamp_i16(i32::from(anchor.x) + i32::from(pos.x) - center_x);
+                    pos.y = crate::clamp_i16(i32::from(anchor.y) + i32::from(pos.y) - center_y);
+                    let z = crate::clamp_u8(i32::from(anchor.z) + i32::from(pos.z) - min_z);
                     pos.z = z;
                     z
                 };
                 if let Some(f) = obj.floating_mut() {
-                    *f = new_z > 0;
+                    *f = was_floating || new_z > 0;
                 }
                 obj
             })
@@ -182,4 +202,22 @@ pub fn to_relative(selection: &[ObjectInfo]) -> Vec<ObjectInfo> {
             obj
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_prefabs_all_deserialize() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("prefabs");
+        let prefabs = Prefabs::load(dir).unwrap();
+        assert!(!prefabs.entries.is_empty());
+        for idx in 0..prefabs.entries.len() {
+            let prefab = prefabs
+                .load_prefab(idx)
+                .unwrap_or_else(|e| panic!("failed to load {}: {e}", prefabs.entries[idx].name));
+            assert!(!prefab.objects.is_empty());
+        }
+    }
 }

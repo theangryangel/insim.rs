@@ -981,7 +981,7 @@ mod tests {
         };
         assert_eq!(at("!help"), 0);
         // The card's title, inside its panel's padding.
-        assert_eq!(at("Your rank"), 62);
+        assert_eq!(at("Your rank"), 61);
         // A clickable button shows the mouse cursor, which gets in the way of
         // mouse steering, so the always-on bar has none.
         assert!(

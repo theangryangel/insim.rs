@@ -11,8 +11,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -21,8 +20,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 # Gate 2 - 48-unit gap
 - !ConcretePillar
   xyz:
@@ -32,8 +30,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 96
@@ -42,8 +39,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 # Gate 3 - 24-unit gap; only the bravest (or narrowest) get through clean
 - !ConcretePillar
   xyz:
@@ -53,8 +49,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 192
@@ -63,8 +58,7 @@
   x: Full
   y: Full
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 # Chalk guidance on approach
 - !ChalkAhead
   xyz:
@@ -72,8 +66,7 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ChalkAhead
   xyz:
@@ -81,8 +74,7 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ChalkAhead
   xyz:
@@ -90,6 +82,5 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false

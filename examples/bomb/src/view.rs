@@ -1,6 +1,6 @@
 //! What each player sees, drawn straight from the game's state.
 
-use insim::{Colour, identifiers::ConnectionId};
+use insim::{Colour, identifiers::ConnectionId, insim::BtnStyle};
 use insim_extra::{
     kitcar::Context,
     ui::{
@@ -67,14 +67,26 @@ impl Component for Dialog {
         if !self.open {
             return ui::empty();
         }
-        ui::components::dialog(props.title)
-            .lines(props.lines.iter().copied())
-            .button(ui::clickable(
-                "Close",
-                ui::components::style::action(),
-                DialogMsg::Hide,
-            ))
-            .build()
+        let width = 100;
+        let inner = width - 2;
+        ui::background(BtnStyle::default().light())
+            .w(width)
+            .flex()
+            .flex_col()
+            .p(1)
+            .with_child(
+                ui::text(props.title, BtnStyle::default().yellow().align_left())
+                    .size(inner, 5)
+                    .mb(1),
+            )
+            .with_children(props.lines.iter().map(|line| {
+                ui::text(*line, BtnStyle::default().white().align_left()).size(inner, 5)
+            }))
+            .with_child(
+                ui::clickable("Close", BtnStyle::default().dark().green(), DialogMsg::Hide)
+                    .size(inner, 5)
+                    .mt(1),
+            )
     }
 }
 

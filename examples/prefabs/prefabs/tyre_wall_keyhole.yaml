@@ -4,8 +4,7 @@
     y: 0
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # Approach cone gates marking the gap
 - !ConeTall1
@@ -14,8 +13,7 @@
     y: -32
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ConeTall1
   xyz:
@@ -23,8 +21,7 @@
     y: 32
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # Left wall of tyres
 - !TyreStack4Big
@@ -33,8 +30,7 @@
     y: -48
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -42,8 +38,7 @@
     y: -72
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -51,8 +46,7 @@
     y: -96
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # Right wall of tyres
 - !TyreStack4Big
@@ -61,8 +55,7 @@
     y: 48
     z: 0
   colour: Blue
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -70,8 +63,7 @@
     y: 72
     z: 0
   colour: Blue
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -79,8 +71,7 @@
     y: 96
     z: 0
   colour: Blue
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ChalkAhead
   xyz:
@@ -88,8 +79,7 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # 6. concrete_arch_tunnel
 # Two ConcreteSlabWall panels pitched at Deg60 lean inward from each side,

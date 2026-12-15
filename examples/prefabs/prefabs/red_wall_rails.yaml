@@ -6,8 +6,7 @@
   colour: Red
   length: Two
   height: M0_25
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteWall
   xyz:
     x: -26
@@ -16,8 +15,7 @@
   colour: Red
   length: Two
   height: M0_25
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteWall
   xyz:
     x: 0
@@ -26,8 +24,7 @@
   colour: Red
   length: Two
   height: M0_25
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteWall
   xyz:
     x: -26
@@ -36,8 +33,7 @@
   colour: Red
   length: Two
   height: M0_25
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteWall
   xyz:
     x: 0
@@ -46,8 +42,7 @@
   colour: Red
   length: Two
   height: M0_25
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteWall
   xyz:
     x: -26
@@ -56,8 +51,7 @@
   colour: Red
   length: Two
   height: M0_25
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteWall
   xyz:
     x: -26
@@ -66,8 +60,7 @@
   colour: Red
   length: Two
   height: M0_25
-  heading:
-    radians: -3.141592653589793
+  heading: 0
 - !ConcreteWall
   xyz:
     x: 0
@@ -76,5 +69,4 @@
   colour: Red
   length: Two
   height: M0_25
-  heading:
-    radians: -3.141592653589793
+  heading: 0

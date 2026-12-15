@@ -29,12 +29,12 @@
 
 use std::collections::HashSet;
 
-use insim::identifiers::ConnectionId;
+use insim::{identifiers::ConnectionId, insim::BtnStyle};
 
 use crate::{
     chat::ChatCommand,
     kitcar::{Context, Effects, Input, Service, services::router::command_text},
-    ui::{self, Node, Ui, components::style},
+    ui::{self, Node, Ui},
     world::WorldEvent,
 };
 
@@ -96,15 +96,36 @@ impl Motd {
 
     /// The title, lines and button on one panel.
     fn panel(&self, ucid: ConnectionId) -> Node<CloseMotd> {
-        ui::components::dialog(self.title.as_str())
-            .width(WIDTH)
-            .lines(self.lines.iter().map(String::as_str))
-            .button(ui::clickable(
-                self.button.as_str(),
-                style::action(),
-                CloseMotd(ucid),
-            ))
-            .build()
+        let inner = WIDTH - 2;
+        let title = ui::text(
+            self.title.as_str(),
+            BtnStyle::default().yellow().align_left(),
+        )
+        .w(inner)
+        .h(5)
+        .mb(1);
+        let lines = self.lines.iter().map(|line| {
+            ui::text(line.as_str(), BtnStyle::default().white().align_left())
+                .w(inner)
+                .h(5)
+        });
+        let button = ui::clickable(
+            self.button.as_str(),
+            BtnStyle::default().dark().green(),
+            CloseMotd(ucid),
+        )
+        .w(inner)
+        .h(5)
+        .mt(1);
+
+        ui::background(BtnStyle::default().light())
+            .w(WIDTH)
+            .flex()
+            .flex_col()
+            .p(1)
+            .with_child(title)
+            .with_children(lines)
+            .with_child(button)
     }
 }
 

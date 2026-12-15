@@ -4,8 +4,7 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # Row 1: block y=0
 - !TyreStack4Big
@@ -14,8 +13,7 @@
     y: -48
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -23,8 +21,7 @@
     y: 0
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -32,8 +29,7 @@
     y: 48
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # Row 2: tight ±24 inner gates
 - !TyreStack4Big
@@ -42,8 +38,7 @@
     y: -72
     z: 0
   colour: Blue
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -51,8 +46,7 @@
     y: -24
     z: 0
   colour: Blue
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -60,8 +54,7 @@
     y: 24
     z: 0
   colour: Blue
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -69,8 +62,7 @@
     y: 72
     z: 0
   colour: Blue
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # Row 3: block y=0 again
 - !TyreStack4Big
@@ -79,8 +71,7 @@
     y: -48
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -88,8 +79,7 @@
     y: 0
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -97,8 +87,7 @@
     y: 48
     z: 0
   colour: Red
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # Row 4: wide outer guards only - sprint for the gap
 - !TyreStack4Big
@@ -107,8 +96,7 @@
     y: -64
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !TyreStack4Big
   xyz:
@@ -116,8 +104,7 @@
     y: 64
     z: 0
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ChalkAhead
   xyz:
@@ -125,8 +112,7 @@
     y: 0
     z: 0
   colour: White
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 # 13. kerb_corridor
 # Eight kerbs forming a colourful corridor (4 per side), alternating between

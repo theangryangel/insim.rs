@@ -6,8 +6,7 @@
   x: ThreeQuarter
   y: ThreeQuarter
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 0
@@ -16,8 +15,7 @@
   x: ThreeQuarter
   y: ThreeQuarter
   height: M2_25
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteSlabWall
   xyz:
     x: 27
@@ -26,8 +24,7 @@
   colour: Yellow
   length: Four
   pitch: Deg42
-  heading:
-    radians: -1.5707963267948966
+  heading: 64
 - !ConcreteSlabWall
   xyz:
     x: 27
@@ -36,8 +33,7 @@
   colour: Red
   length: Four
   pitch: Deg42
-  heading:
-    radians: -1.5707963267948966
+  heading: 64
 - !ConcreteSlabWall
   xyz:
     x: 27
@@ -46,16 +42,14 @@
   colour: Blue
   length: Four
   pitch: Deg42
-  heading:
-    radians: -1.5707963267948966
+  heading: 64
 - !ChalkLine
   xyz:
     x: 72
     y: 0
     z: 1
   colour: Yellow
-  heading:
-    radians: 0.0
+  heading: 128
   floating: false
 - !ConcretePillar
   xyz:
@@ -65,8 +59,7 @@
   x: ThreeQuarter
   y: ThreeQuarter
   height: M4_00
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcretePillar
   xyz:
     x: 144
@@ -75,8 +68,7 @@
   x: ThreeQuarter
   y: ThreeQuarter
   height: M2_25
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteSlabWall
   xyz:
     x: 117
@@ -85,8 +77,7 @@
   colour: Yellow
   length: Four
   pitch: Deg42
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlabWall
   xyz:
     x: 117
@@ -95,8 +86,7 @@
   colour: Red
   length: Four
   pitch: Deg42
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteSlabWall
   xyz:
     x: 117
@@ -105,5 +95,4 @@
   colour: Blue
   length: Four
   pitch: Deg42
-  heading:
-    radians: 1.5707963267948966
+  heading: 192

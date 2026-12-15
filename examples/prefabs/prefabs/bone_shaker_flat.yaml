@@ -4,8 +4,7 @@
     y: 0
     z: 0
   colour: Red
-  heading:
-    radians: -3.141592653589793
+  heading: 0
   floating: true
 - !ChalkLine2
   xyz:
@@ -13,8 +12,7 @@
     y: 0
     z: 0
   colour: Red
-  heading:
-    radians: -3.141592653589793
+  heading: 0
   floating: true
 - !ChalkLine2
   xyz:
@@ -22,8 +20,7 @@
     y: -402
     z: 0
   colour: Red
-  heading:
-    radians: -3.141592653589793
+  heading: 0
   floating: true
 - !ConcreteSlab
   xyz:
@@ -33,16 +30,14 @@
   width: Sixteen
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ChalkLine2
   xyz:
     x: 0
     y: -402
     z: 0
   colour: Red
-  heading:
-    radians: -3.141592653589793
+  heading: 0
   floating: true
 - !ChalkLine2
   xyz:
@@ -50,8 +45,7 @@
     y: -102
     z: 0
   colour: Red
-  heading:
-    radians: -3.141592653589793
+  heading: 0
   floating: true
 - !ConcreteRamp
   xyz:
@@ -61,16 +55,14 @@
   width: Two
   length: Two
   height: M0_25
-  heading:
-    radians: 0.0
+  heading: 128
 - !ChalkLine2
   xyz:
     x: -28
     y: -102
     z: 0
   colour: Red
-  heading:
-    radians: -3.141592653589793
+  heading: 0
   floating: true
 - !ConcreteRamp
   xyz:
@@ -80,8 +72,7 @@
   width: Two
   length: Two
   height: M0_50
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteRamp
   xyz:
     x: -14
@@ -90,8 +81,7 @@
   width: Two
   length: Two
   height: M0_25
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteSlab
   xyz:
     x: -14
@@ -100,8 +90,7 @@
   width: Sixteen
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
 - !ConcreteRamp
   xyz:
     x: -14
@@ -110,16 +99,14 @@
   width: Two
   length: Two
   height: M0_50
-  heading:
-    radians: 0.0
+  heading: 128
 - !ChalkLine2
   xyz:
     x: -28
     y: -307
     z: 0
   colour: Red
-  heading:
-    radians: -3.141592653589793
+  heading: 0
   floating: true
 - !ChalkLine2
   xyz:
@@ -127,8 +114,7 @@
     y: -194
     z: 0
   colour: Red
-  heading:
-    radians: -3.141592653589793
+  heading: 0
   floating: true
 - !ChalkLine2
   xyz:
@@ -136,8 +122,7 @@
     y: -194
     z: 0
   colour: Red
-  heading:
-    radians: -3.141592653589793
+  heading: 0
   floating: true
 - !ChalkLine2
   xyz:
@@ -145,8 +130,7 @@
     y: -307
     z: 0
   colour: Red
-  heading:
-    radians: -3.141592653589793
+  heading: 0
   floating: true
 - !ConcreteRamp
   xyz:
@@ -156,8 +140,7 @@
   width: Two
   length: Two
   height: M0_50
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteRamp
   xyz:
     x: -14
@@ -166,8 +149,7 @@
   width: Two
   length: Two
   height: M0_25
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteRamp
   xyz:
     x: -14
@@ -176,8 +158,7 @@
   width: Two
   length: Two
   height: M0_25
-  heading:
-    radians: 0.0
+  heading: 128
 - !ConcreteSlab
   xyz:
     x: -14
@@ -186,5 +167,4 @@
   width: Sixteen
   length: Two
   pitch: Deg0
-  heading:
-    radians: 1.5707963267948966
+  heading: 192
