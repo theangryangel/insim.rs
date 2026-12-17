@@ -27,12 +27,12 @@ use insim::{
     insim::{Isi, IsiFlags},
 };
 use insim_extra::{
+    director::{DirectorCommand, DirectorConfig, Layout},
     kitcar::{
         Effects, Host,
         input::Started,
         services::{penalty_clearer::PenaltyClearer, router::Router},
     },
-    lobby::{Layout, LobbyCommand, LobbyConfig},
 };
 
 use crate::{game::Bomb, rules::Config};
@@ -107,12 +107,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Apply the track and layout once via the host's director. Two services:
     // `PenaltyClearer` clears penalties, and Bomb plays whatever race is
     // running.
-    let race_config = LobbyConfig::untimed(args.track).layout(layout);
+    let race_config = DirectorConfig::untimed(args.track).layout(layout);
     let _setup = host
         .start(Router::new(Some(race_config)).on(
-            |config: &mut Option<LobbyConfig>, _: &Started, _| {
+            |config: &mut Option<DirectorConfig>, _: &Started, _| {
                 config.take().map_or_else(Effects::none, |config| {
-                    Effects::new().lobby(LobbyCommand::apply(config)).stop()
+                    Effects::new()
+                        .director(DirectorCommand::apply(config))
+                        .stop()
                 })
             },
         ))

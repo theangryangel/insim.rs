@@ -1,4 +1,4 @@
-//! [`LobbyConfig`]: how the server is set up for a race.
+//! [`DirectorConfig`]: how the server is set up for a race.
 
 use std::{fmt, time::Duration};
 
@@ -9,7 +9,7 @@ use insim::{
 
 use crate::commands::{StartOrder, time::TimeOfDay};
 
-/// The layout a [`LobbyConfig`] loads.
+/// The layout a [`DirectorConfig`] loads.
 #[derive(Debug, Clone)]
 pub enum Layout {
     /// A layout saved on the server, loaded with `/axload`.
@@ -92,7 +92,7 @@ impl Handicap {
     }
 }
 
-/// A vehicle allowed in a [`LobbyConfig`], with an optional [`Handicap`].
+/// A vehicle allowed in a [`DirectorConfig`], with an optional [`Handicap`].
 ///
 /// Standard vehicles are handicapped via `Hcp` during lobby setup; mod vehicles
 /// are handicapped per player via `Plh` as they join the track.
@@ -146,7 +146,7 @@ impl fmt::Display for AllowedVehicle {
 
 /// How the server is set up for a race.
 #[derive(Debug, Clone)]
-pub struct LobbyConfig {
+pub struct DirectorConfig {
     /// The track. Only changed if not already loaded.
     pub track: Track,
     /// The layout, or `None` to clear it.
@@ -188,7 +188,7 @@ pub struct LobbyConfig {
     pub time: Option<TimeOfDay>,
 }
 
-impl LobbyConfig {
+impl DirectorConfig {
     /// An untimed session on `track`: no wind, no layout, every car allowed,
     /// the grid in finishing order, no pit stop required, and the time of day
     /// untouched.

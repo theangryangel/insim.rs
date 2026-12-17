@@ -7,12 +7,12 @@ use insim::Packet;
 
 use super::{Loop, context};
 use crate::{
+    director::DirectorOutput,
     kitcar::{
         Effects, TaskContext,
         effects::Effect,
         service::{AnyMsg, Input},
     },
-    lobby::LobbyOutput,
     timers::{self, Job},
     ui::Delivery,
     world::Applied,
@@ -28,14 +28,14 @@ impl Loop {
                 tracing::warn!(%error, "failed to send a request for the world");
             }
         }
-        // Lobby updates before any service sees the packet.
-        let mut lobby_out = self.lobby.on_packet(&packet, &self.world, now);
+        // Director updates before any service sees the packet.
+        let mut director_out = self.director.on_packet(&packet, &self.world, now);
         for event in &events {
-            let step = self.lobby.on_world(event, &self.world, now);
-            lobby_out.packets.extend(step.packets);
-            lobby_out.events.extend(step.events);
+            let step = self.director.on_world(event, &self.world, now);
+            director_out.packets.extend(step.packets);
+            director_out.events.extend(step.events);
         }
-        self.send_lobby_packets(lobby_out.packets).await;
+        self.send_director_packets(director_out.packets).await;
 
         let count = self.services.len();
         for index in 0..count {
@@ -49,11 +49,11 @@ impl Loop {
                 }
                 self.deliver(index, Input::World(event.clone())).await;
             }
-            for event in &lobby_out.events {
+            for event in &director_out.events {
                 if !self.live(index) {
                     break;
                 }
-                self.deliver(index, Input::Lobby(*event)).await;
+                self.deliver(index, Input::Director(*event)).await;
             }
         }
         if let Packet::Cnl(cnl) = &packet {
@@ -62,21 +62,21 @@ impl Loop {
         }
     }
 
-    pub(super) async fn tick_lobby(&mut self, now: Instant) {
-        let out = self.lobby.tick(&self.world, now);
-        self.finish_lobby_step(out, now).await;
-        self.drive_lobby(now).await;
+    pub(super) async fn tick_director(&mut self, now: Instant) {
+        let out = self.director.tick(&self.world, now);
+        self.finish_director_step(out, now).await;
+        self.drive_director(now).await;
     }
 
     pub(super) async fn deliver(&mut self, index: usize, input: Input<AnyMsg>) {
         let now = timers::now();
         self.deliver_once(index, input, now).await;
-        self.drive_lobby(now).await;
+        self.drive_director(now).await;
     }
 
     async fn deliver_once(&mut self, index: usize, input: Input<AnyMsg>, now: Instant) {
         let effects = {
-            let cx = context(&self.world, &self.lobby, now);
+            let cx = context(&self.world, &self.director, now);
             self.services[index]
                 .service
                 .update(input, &cx, &mut self.pools)
@@ -88,25 +88,25 @@ impl Loop {
     pub(super) async fn deliver_ui(&mut self, index: usize, delivery: Delivery) {
         let now = timers::now();
         let effects = {
-            let cx = context(&self.world, &self.lobby, now);
+            let cx = context(&self.world, &self.director, now);
             self.services[index].service.deliver(delivery, &cx)
         };
         self.apply(index, effects, now).await;
-        self.drive_lobby(now).await;
+        self.drive_director(now).await;
     }
 
-    /// Hand the lobby controller the commands services just gave it.
-    pub(super) async fn drive_lobby(&mut self, now: Instant) {
+    /// Hand the director the commands services just gave it.
+    pub(super) async fn drive_director(&mut self, now: Instant) {
         while !self.commands.is_empty() {
             for command in std::mem::take(&mut self.commands) {
-                let out = self.lobby.command(command, &self.world, now);
-                self.finish_lobby_step(out, now).await;
+                let out = self.director.command(command, &self.world, now);
+                self.finish_director_step(out, now).await;
             }
         }
     }
 
-    async fn finish_lobby_step(&mut self, out: LobbyOutput, now: Instant) {
-        self.send_lobby_packets(out.packets).await;
+    async fn finish_director_step(&mut self, out: DirectorOutput, now: Instant) {
+        self.send_director_packets(out.packets).await;
         if out.events.is_empty() {
             return;
         }
@@ -116,15 +116,15 @@ impl Loop {
                 if !self.live(index) {
                     break;
                 }
-                self.deliver_once(index, Input::Lobby(*event), now).await;
+                self.deliver_once(index, Input::Director(*event), now).await;
             }
         }
     }
 
-    async fn send_lobby_packets(&mut self, packets: Vec<Packet>) {
+    async fn send_director_packets(&mut self, packets: Vec<Packet>) {
         for packet in packets {
             if let Err(error) = self.connection.send(packet).await {
-                tracing::warn!(%error, "failed to send a packet from lobby");
+                tracing::warn!(%error, "failed to send a packet from director");
             }
         }
     }
@@ -151,7 +151,7 @@ impl Loop {
                 Effect::Job(job) => self.run_job(index, job, now),
                 Effect::Send { ucid, key, msg } => {
                     let more = {
-                        let cx = context(&self.world, &self.lobby, now);
+                        let cx = context(&self.world, &self.director, now);
                         self.services[index].service.send(ucid, &*key, &*msg, &cx)
                     };
                     // Component replies run before the remaining effects.
@@ -160,7 +160,7 @@ impl Loop {
                     }
                 },
                 Effect::Stop => self.services[index].slot.stopping = true,
-                Effect::Lobby(command) => self.commands.push(command),
+                Effect::Director(command) => self.commands.push(command),
             }
         }
     }

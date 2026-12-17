@@ -13,7 +13,9 @@ use insim::{
     },
 };
 
-use super::{AllowedVehicle, Layout, Lobby, LobbyConfig, LobbyEvent, LobbyOutput, Ready, State};
+use super::{
+    AllowedVehicle, Director, DirectorConfig, DirectorEvent, DirectorOutput, Layout, Ready, State,
+};
 use crate::{
     commands::{self, time::TimeOfDay},
     world::{World, WorldEvent},
@@ -176,10 +178,10 @@ fn object_packets(objects: &[ObjectInfo]) -> Vec<Packet> {
         .collect()
 }
 
-impl Lobby {
+impl Director {
     /// Mark lobby setup complete, apply car restrictions/handicaps in sync
-    /// with `status().config`, and emit [`LobbyEvent::Ready`].
-    pub(super) fn finish_setup(&mut self, config: LobbyConfig, out: &mut LobbyOutput) {
+    /// with `status().config`, and emit [`DirectorEvent::Ready`].
+    pub(super) fn finish_setup(&mut self, config: DirectorConfig, out: &mut DirectorOutput) {
         tracing::info!(
             track = %config.track,
             layout = ?config.layout,
@@ -190,7 +192,7 @@ impl Lobby {
         self.set_up = Some(config);
         self.state = State::Ready;
         let next = self.next_stage();
-        out.events.push(LobbyEvent::Ready(Ready { next }));
+        out.events.push(DirectorEvent::Ready(Ready { next }));
     }
 
     /// Advance lobby setup once a config and any pending track change are ready.
@@ -199,7 +201,7 @@ impl Lobby {
         world: &World,
         track: Track,
         now: Instant,
-        out: &mut LobbyOutput,
+        out: &mut DirectorOutput,
     ) {
         if self.configured
             || matches!(self.state, State::SettingUp(SetupStep::ChangingTrack { from }) if from == track)
@@ -300,7 +302,7 @@ impl Lobby {
         packet: &Packet,
         world: &World,
         now: Instant,
-        out: &mut LobbyOutput,
+        out: &mut DirectorOutput,
     ) {
         let State::SettingUp(step) = &self.state else {
             return;
@@ -402,7 +404,7 @@ impl Lobby {
     }
 
     /// Advance layout setup timeouts and periodic `Axi` probes.
-    pub(super) fn on_setup_tick(&mut self, world: &World, now: Instant, out: &mut LobbyOutput) {
+    pub(super) fn on_setup_tick(&mut self, world: &World, now: Instant, out: &mut DirectorOutput) {
         let State::SettingUp(step) = &mut self.state else {
             return;
         };
@@ -450,7 +452,7 @@ impl Lobby {
         then: AfterTrackLoaded,
         world: &World,
         now: Instant,
-        out: &mut LobbyOutput,
+        out: &mut DirectorOutput,
     ) {
         if self.pending_reconcile {
             self.reconcile_pending(world, now, out);
@@ -488,7 +490,7 @@ impl Lobby {
         attempts_left: u8,
         load_attempts_left: u8,
         now: Instant,
-        out: &mut LobbyOutput,
+        out: &mut DirectorOutput,
     ) {
         let deadline = now + LAYOUT_CLEAR_TIMEOUT;
         self.state = State::SettingUp(SetupStep::ClearingLayout {
@@ -506,7 +508,7 @@ impl Lobby {
         attempts_left: u8,
         world: &World,
         now: Instant,
-        out: &mut LobbyOutput,
+        out: &mut DirectorOutput,
     ) {
         if self.pending_reconcile {
             self.reconcile_pending(world, now, out);
@@ -539,7 +541,7 @@ impl Lobby {
         }
     }
 
-    fn complete_layout_load(&mut self, world: &World, now: Instant, out: &mut LobbyOutput) {
+    fn complete_layout_load(&mut self, world: &World, now: Instant, out: &mut DirectorOutput) {
         if self.pending_reconcile {
             self.reconcile_pending(world, now, out);
             return;
@@ -553,7 +555,7 @@ impl Lobby {
         }
     }
 
-    fn reconcile_pending(&mut self, world: &World, now: Instant, out: &mut LobbyOutput) {
+    fn reconcile_pending(&mut self, world: &World, now: Instant, out: &mut DirectorOutput) {
         self.pending_reconcile = false;
         self.state = State::Idle;
         if let Some(track) = world.lobby_track() {
@@ -562,7 +564,7 @@ impl Lobby {
     }
 
     /// `Plc` broadcasts only reach connections already on the server.
-    pub(super) fn restrict_new_connection(&self, event: &WorldEvent, out: &mut LobbyOutput) {
+    pub(super) fn restrict_new_connection(&self, event: &WorldEvent, out: &mut DirectorOutput) {
         if let (WorldEvent::Connected(joined), Some(config)) = (event, &self.set_up)
             && !joined.existing
             && !joined.info.ucid.local()
@@ -578,7 +580,7 @@ impl Lobby {
         &self,
         event: &WorldEvent,
         world: &World,
-        out: &mut LobbyOutput,
+        out: &mut DirectorOutput,
     ) {
         if !matches!(self.state, State::SettingUp(_)) || world.lobby_track().is_none() {
             return;
@@ -595,7 +597,7 @@ impl Lobby {
     /// Apply a mod vehicle's configured handicap via `Plh` when a player joins
     /// the track. Standard cars are handled server-wide by `Hcp` during setup,
     /// which LFS does not support for mods.
-    pub(super) fn handicap_mod_join(&self, event: &WorldEvent, out: &mut LobbyOutput) {
+    pub(super) fn handicap_mod_join(&self, event: &WorldEvent, out: &mut DirectorOutput) {
         let WorldEvent::PlayerJoined(joined) = event else {
             return;
         };
@@ -639,10 +641,10 @@ impl Lobby {
 /// Emit session settings that apply both in the lobby and in-session before
 /// `/restart`.
 pub(super) fn push_session_settings(
-    config: &LobbyConfig,
+    config: &DirectorConfig,
     laps: insim::insim::RaceLaps,
     qual_mins: u8,
-    out: &mut LobbyOutput,
+    out: &mut DirectorOutput,
 ) {
     out.packets.push(Mst::new(laps.to_command()).into());
     out.packets.push(commands::qual(qual_mins).into());

@@ -3,11 +3,11 @@
 use insim::insim::{Axi, Mso, MsoUserType, Mst, Ncn, RaceInProgress, Sta};
 
 use super::*;
-use crate::lobby::{Layout, LobbyCommand, LobbyConfig, LobbyEvent, LobbyPhase};
+use crate::director::{DirectorCommand, DirectorConfig, DirectorEvent, DirectorPhase, Layout};
 
 /// Applies a config on start and reports director status & events via chat.
 struct DriverService {
-    initial: Option<LobbyConfig>,
+    initial: Option<DirectorConfig>,
 }
 
 impl Service for DriverService {
@@ -17,19 +17,19 @@ impl Service for DriverService {
         match input {
             Input::Started => {
                 if let Some(config) = self.initial.take() {
-                    Effects::new().lobby(LobbyCommand::apply(config))
+                    Effects::new().director(DirectorCommand::apply(config))
                 } else {
                     say(format!(
                         "watch ready {}",
-                        matches!(cx.lobby().phase, LobbyPhase::Ready { .. })
+                        matches!(cx.director().phase, DirectorPhase::Ready { .. })
                     ))
                 }
             },
             Input::World(WorldEvent::TrackChanged(_)) => say(format!(
                 "watch ready {}",
-                matches!(cx.lobby().phase, LobbyPhase::Ready { .. })
+                matches!(cx.director().phase, DirectorPhase::Ready { .. })
             )),
-            Input::Lobby(LobbyEvent::Ready(_)) => say("watch event Ready".into()),
+            Input::Director(DirectorEvent::Ready(_)) => say("watch event Ready".into()),
             _ => Effects::none(),
         }
     }
@@ -55,7 +55,7 @@ async fn services_read_the_director_and_receive_ready_events() {
 
         let _driver = host
             .start(DriverService {
-                initial: Some(LobbyConfig::untimed(fe1x)),
+                initial: Some(DirectorConfig::untimed(fe1x)),
             })
             .await
             .unwrap();
@@ -140,7 +140,7 @@ async fn layout_rotation_waits_for_track_loaded_clear_and_axload() {
 
         let _driver = host
             .start(DriverService {
-                initial: Some(LobbyConfig::untimed(ky1x).layout(Layout::Axload(target.into()))),
+                initial: Some(DirectorConfig::untimed(ky1x).layout(Layout::Axload(target.into()))),
             })
             .await
             .unwrap();
@@ -217,7 +217,7 @@ async fn host_loading_track_retries_clear_and_sends_layout_objects() {
         let _driver = host
             .start(DriverService {
                 initial: Some(
-                    LobbyConfig::untimed(ky1x)
+                    DirectorConfig::untimed(ky1x)
                         .layout(Layout::Objects(vec![ObjectInfo::Unknown(raw)])),
                 ),
             })

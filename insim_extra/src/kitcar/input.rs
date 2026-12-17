@@ -3,14 +3,14 @@
 use insim::Packet;
 
 use crate::{
-    kitcar::Input,
-    lobby::{
-        LobbyEvent,
+    director::{
+        DirectorEvent,
         event::{
             GraceShortened, GraceStarted, PracticeEnded, PracticeStarted, QualifyingEnded,
             QualifyingStarted, RaceEnded, RaceStarted, Ready,
         },
     },
+    kitcar::Input,
     world::{
         WorldEvent,
         event::{
@@ -76,19 +76,19 @@ impl FromInput for WorldEvent {
     }
 }
 
-impl FromInput for LobbyEvent {
+impl FromInput for DirectorEvent {
     fn from_input<M>(input: &Input<M>) -> Option<&Self> {
-        input.lobby()
+        input.director()
     }
 }
 
-macro_rules! lobby_events {
+macro_rules! director_events {
     ($($variant:ident($ty:ty)),* $(,)?) => {
         $(
             impl FromInput for $ty {
                 fn from_input<M>(input: &Input<M>) -> Option<&Self> {
                     match input {
-                        Input::Lobby(LobbyEvent::$variant(event)) => Some(event),
+                        Input::Director(DirectorEvent::$variant(event)) => Some(event),
                         _ => None,
                     }
                 }
@@ -97,7 +97,7 @@ macro_rules! lobby_events {
     };
 }
 
-lobby_events! {
+director_events! {
     Ready(Ready),
     PracticeStarted(PracticeStarted),
     PracticeEnded(PracticeEnded),

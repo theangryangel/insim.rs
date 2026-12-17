@@ -18,12 +18,12 @@ use tokio::{
 #[cfg(doc)]
 use crate::kitcar::{Effects, service::Input};
 use crate::{
+    director::{Director, DirectorCommand},
     kitcar::{
         error::HostError,
         service::{AnyMsg, Context, ErasedService, Pools, Service, Typed},
         task::TaskRequest,
     },
-    lobby::{Lobby, LobbyCommand},
     timers::{self, JobId, Timers},
     ui::Delivery,
     world::World,
@@ -105,7 +105,7 @@ impl Host {
             connection: sender.clone(),
             receiver,
             world,
-            lobby: Lobby::new(),
+            director: Director::new(),
             commands: Vec::new(),
             services: Vec::new(),
             results_tx,
@@ -264,19 +264,19 @@ impl Drop for Running {
     }
 }
 
-/// What services read: the world and the lobby's status.
+/// What services read: the world and the director's status.
 /// A free function, so callers can still borrow the services mutably.
-fn context<'a>(world: &'a World, lobby: &'a Lobby, now: Instant) -> Context<'a> {
-    Context::new(world, now).with_lobby(lobby.status())
+fn context<'a>(world: &'a World, director: &'a Director, now: Instant) -> Context<'a> {
+    Context::new(world, now).with_director(director.status())
 }
 
 struct Loop {
     connection: net::Sender,
     receiver: net::Receiver,
     world: World,
-    lobby: Lobby,
-    /// Commands from services, for the lobby controller once their effects are done.
-    commands: Vec<LobbyCommand>,
+    director: Director,
+    /// Commands from services, for the director once their effects are done.
+    commands: Vec<DirectorCommand>,
     services: Vec<Running>,
     results_tx: mpsc::UnboundedSender<Fired>,
     task_requests: mpsc::Sender<TaskRequest>,
