@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use insim::Packet;
 
-use super::{FRAME, Loop, Target, context};
+use super::{FRAME, Loop, context};
 use crate::timers;
 
 impl Loop {
@@ -29,7 +29,7 @@ impl Loop {
         // What components reported as they mounted, for their services.
         let mut raised = Vec::new();
         {
-            let cx = context(&self.world, self.director.as_ref(), now);
+            let cx = context(&self.world, &self.lobby, now);
             for (index, running) in self.services.iter_mut().enumerate() {
                 let (drawn, effects) = running.service.render(&cx, &mut self.pools);
                 packets.extend(drawn);
@@ -40,9 +40,9 @@ impl Loop {
         }
         self.send_all(packets).await;
         for (index, effects) in raised {
-            self.apply(Target::Service(index), effects, now).await;
+            self.apply(index, effects, now).await;
         }
-        self.direct(now).await;
+        self.drive_lobby(now).await;
     }
 
     pub(super) async fn send_all(&mut self, packets: Vec<Packet>) {

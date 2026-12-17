@@ -9,7 +9,8 @@ use std::{
 use insim::{Packet, identifiers::ConnectionId, net::Response};
 
 use crate::{
-    kitcar::{director::RaceDirectorStatus, effects::Effects},
+    kitcar::effects::Effects,
+    lobby::{LobbyEvent, LobbyStatus},
     ui::{Delivery, Key, Node, Outbox, Screen, Ui, id_pool::ClickIdPool},
     world::{World, WorldEvent},
 };
@@ -62,6 +63,8 @@ pub enum Input<M> {
     /// A world change caused by the preceding packet, or
     /// [`WorldEvent::Ready`] once the world has caught up after connecting.
     World(WorldEvent),
+    /// A lifecycle event from the host's [`Lobby`](crate::lobby::Lobby).
+    Lobby(LobbyEvent),
     /// One of the service's own messages.
     Msg(M),
     /// The last input. Packets returned now are still sent; timers and tasks
@@ -75,6 +78,7 @@ impl<M> Input<M> {
             Self::Started => Input::Started,
             Self::Packet(packet) => Input::Packet(packet),
             Self::World(event) => Input::World(event),
+            Self::Lobby(event) => Input::Lobby(event),
             Self::Msg(msg) => Input::Msg(f(msg)),
             Self::Stopping => Input::Stopping,
         }
@@ -93,13 +97,20 @@ impl<M> Input<M> {
             _ => None,
         }
     }
+    /// The lobby event, if any.
+    pub fn lobby(&self) -> Option<&LobbyEvent> {
+        match self {
+            Self::Lobby(event) => Some(event),
+            _ => None,
+        }
+    }
 }
 
 /// Read-only context for one [`Service::update`] or [`Service::view`].
 #[derive(Debug, Clone, Copy)]
 pub struct Context<'a> {
     world: &'a World,
-    director: Option<RaceDirectorStatus<'a>>,
+    lobby: LobbyStatus<'a>,
     now: Instant,
 }
 
@@ -108,27 +119,20 @@ impl<'a> Context<'a> {
     pub fn new(world: &'a World, now: Instant) -> Self {
         Self {
             world,
-            director: None,
+            lobby: LobbyStatus::default(),
             now,
         }
     }
-    /// With a director's status to read, as the host gives every service once
-    /// one is started with
-    /// [`Host::start_director`](crate::kitcar::Host::start_director). Tests
-    /// build a [`RaceDirectorStatus`] directly.
-    pub fn with_director(self, director: RaceDirectorStatus<'a>) -> Self {
-        self.with_director_opt(Some(director))
-    }
-    pub(crate) fn with_director_opt(mut self, director: Option<RaceDirectorStatus<'a>>) -> Self {
-        self.director = director;
+    /// With a lobby status to read, as the host gives every service.
+    /// Tests build a [`LobbyStatus`] directly.
+    pub fn with_lobby(mut self, lobby: LobbyStatus<'a>) -> Self {
+        self.lobby = lobby;
         self
     }
-    /// What the host's [`RaceDirector`](crate::kitcar::director::RaceDirector)
-    /// is doing, if it has one: the round's phase, the combo on the server,
-    /// and when the next restart or rotation is due. `None` inside the
-    /// director's own update.
-    pub fn director(&self) -> Option<RaceDirectorStatus<'a>> {
-        self.director
+    /// What the host's [`Lobby`](crate::lobby::Lobby) is doing: current phase
+    /// and active config.
+    pub fn lobby(&self) -> LobbyStatus<'a> {
+        self.lobby
     }
     /// The server mirror, already updated for this input.
     pub fn world(&self) -> &'a World {

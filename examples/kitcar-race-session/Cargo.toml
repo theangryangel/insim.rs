@@ -1,5 +1,5 @@
 [package]
-name = "kitcar-zinc"
+name = "kitcar-race-session"
 version = "0.1.0+unreleased"
 edition.workspace = true
 rust-version.workspace = true
@@ -13,10 +13,6 @@ insim_extra = { path = "../../insim_extra" }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
-
-[dev-dependencies]
-insim = { path = "../../insim", features = ["test-util"] }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "test-util"] }
 
 [lints]
 workspace = true

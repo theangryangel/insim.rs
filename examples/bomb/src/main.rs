@@ -26,10 +26,13 @@ use insim::{
     identifiers::RequestId,
     insim::{Isi, IsiFlags},
 };
-use insim_extra::kitcar::{
-    Host,
-    director::{Combo, Layout, RaceDirector},
-    services::penalty_clearer::PenaltyClearer,
+use insim_extra::{
+    kitcar::{
+        Effects, Host,
+        input::Started,
+        services::{penalty_clearer::PenaltyClearer, router::Router},
+    },
+    lobby::{Layout, LobbyCommand, LobbyConfig},
 };
 
 use crate::{game::Bomb, rules::Config};
@@ -101,10 +104,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let session = Session::tcp(stream)?.handshake(isi).await?;
 
     let mut host = Host::spawn(session);
-    // The director sets up the track and layout (one setup, so it never
-    // rotates). Two services: `PenaltyClearer` clears penalties, and Bomb plays
-    // whatever race is running.
-    host.start_director(RaceDirector::new(Combo::untimed(args.track).layout(layout)))
+    // Apply the track and layout once via the host's director. Two services:
+    // `PenaltyClearer` clears penalties, and Bomb plays whatever race is
+    // running.
+    let race_config = LobbyConfig::untimed(args.track).layout(layout);
+    let _setup = host
+        .start(Router::new(Some(race_config)).on(
+            |config: &mut Option<LobbyConfig>, _: &Started, _| {
+                config.take().map_or_else(Effects::none, |config| {
+                    Effects::new().lobby(LobbyCommand::apply(config)).stop()
+                })
+            },
+        ))
         .await?;
     let mut bomb = host.start(Bomb::new(config)).await?;
     let _clearer = host

@@ -1,7 +1,7 @@
 //! [`NoVote`]: cancels players' votes for chosen actions.
 //!
 //! Start it next to your game, or next to a
-//! [`RaceDirector`](crate::kitcar::director::RaceDirector) whose restarts and
+//! [`Lobby`](crate::lobby::Lobby) whose restarts and
 //! rotation a vote would otherwise cut short.
 //!
 //! ```ignore

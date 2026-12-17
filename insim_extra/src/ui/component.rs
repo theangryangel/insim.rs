@@ -418,7 +418,7 @@ impl<M> Ui<'_, M> {
     /// the number changes. Zero once it has passed.
     ///
     /// ```ignore
-    /// if let Some(at) = cx.director().and_then(|d| d.restart_at) {
+    /// if let Some(at) = self.restart_at {
     ///     let secs = ui.countdown(at);
     ///     ui::text(format!("Next race in {secs}s"), style)
     /// }

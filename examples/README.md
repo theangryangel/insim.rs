@@ -29,5 +29,5 @@ Examples built on `insim_extra::kitcar`. kitcar is for multiplayer servers, so h
 
 - `bomb` - A mini-game: hit checkpoints before your timer runs out.
 - `kitcar-router-bot` - A chat bot built from handlers with `Router`.
-- `kitcar-zinc` - ZINC Is Not CTRA: track rotation, points for clean results, and cars unlocked by points.
+- `kitcar-race-session` - Minimal `RaceSession` example: practice, qualifying, race, `!next`, and a top-right countdown bar.
 - `kitcar-smoke` - A tour of a hand-written `Service`: commands, timers, a view and components.

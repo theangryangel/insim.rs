@@ -34,12 +34,10 @@
 //!   Behaviour that needs a service's state is a struct field with its own
 //!   update method: combine with [`Effects::and`], lift messages with
 //!   [`Effects::map`].
-//! - **One director.** A [`RaceDirector`] runs the races themselves: lobby
-//!   setup, restarts and the combo rotation. It isn't a service. The host owns
-//!   at most one, given with [`Host::start_director`], runs it before every
-//!   service, and lets every service read it with [`Context::director`].
-//!   Read it to show what's coming: races left, the restart countdown, the
-//!   next track.
+//! - **Lobby.** The host owns a [`Lobby`] (idle until a service sends
+//!   [`LobbyCommand::apply`]), runs it alongside the [`World`], lets every
+//!   service read its status via [`Context::lobby`], and delivers its
+//!   [`LobbyEvent`]s as [`Input::Lobby`].
 //!
 //! # Routers
 //!
@@ -66,11 +64,12 @@
 //!
 //! [`World`]: crate::world::World
 //! [`Router`]: services::router::Router
-//! [`RaceDirector`]: director::RaceDirector
+//! [`Lobby`]: crate::lobby::Lobby
+//! [`LobbyCommand::apply`]: crate::lobby::LobbyCommand::apply
+//! [`LobbyEvent`]: crate::lobby::LobbyEvent
 //! [`PenaltyClearer`]: services::penalty_clearer::PenaltyClearer
 //! [`World::connections`]: crate::world::World::connections
 
-pub mod director;
 pub mod effects;
 pub mod error;
 pub mod host;

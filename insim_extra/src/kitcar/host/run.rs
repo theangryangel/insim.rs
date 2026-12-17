@@ -2,7 +2,7 @@
 
 use tokio::sync::mpsc;
 
-use super::{Command, Directing, Fired, Loop, Running, Slot, Target, TaskRequest};
+use super::{Command, Fired, Loop, Running, Slot, TaskRequest};
 use crate::{
     kitcar::{error::HostError, service::Input},
     timers,
@@ -26,6 +26,7 @@ impl Loop {
         }
         loop {
             let wake = self.render_at();
+            let lobby_wake = self.lobby.next_deadline();
             tokio::select! {
                 biased;
                 command = commands.recv() => match command {
@@ -43,28 +44,12 @@ impl Loop {
                             done: Some(done),
                         });
                         let _ = reply.send(id);
-                        self.deliver(Target::Service(self.services.len() - 1), Input::Started).await;
+                        self.deliver(self.services.len() - 1, Input::Started).await;
                     },
                     Some(Command::Stop { id, reply }) => {
                         if let Some(index) = self.index_of(id) {
                             self.stop(index).await;
                         }
-                        let _ = reply.send(());
-                    },
-                    Some(Command::Direct { director, reply }) => {
-                        tracing::info!("director started");
-                        self.stop_director().await;
-                        let id = self.next_id;
-                        self.next_id += 1;
-                        self.director = Some(Directing {
-                            slot: Slot::new(id, &self.results_tx),
-                            director: *director,
-                        });
-                        let _ = reply.send(());
-                        self.deliver(Target::Director, Input::Started).await;
-                    },
-                    Some(Command::StopDirector { reply }) => {
-                        self.stop_director().await;
                         let _ = reply.send(());
                     },
                     Some(Command::Shutdown { reply }) => {
@@ -95,27 +80,32 @@ impl Loop {
                     },
                 },
                 Some(TaskRequest { owner, job, run }) = task_requests.recv() => {
-                    if let Some(target) = self.target_of(owner).filter(|&t| self.live(t))
-                        && self.slot_mut(target).timers.contains(job)
+                    if let Some(index) = self.index_of(owner).filter(|&i| self.live(i))
+                        && self.services[index].slot.timers.contains(job)
                     {
                         run(&self.connection).await;
                     }
                 },
                 Some(fired) = results.recv() => match fired {
                     Fired::Job { owner, job, msg } => {
-                        if let Some(target) = self.target_of(owner).filter(|&t| self.live(t))
-                            && self.slot_mut(target).timers.accept(job)
+                        if let Some(index) = self.index_of(owner).filter(|&i| self.live(i))
+                            && self.services[index].slot.timers.accept(job)
                         {
-                            self.deliver(target, Input::Msg(msg)).await;
+                            self.deliver(index, Input::Msg(msg)).await;
                         }
                     },
                     Fired::Ui { owner, delivery } => {
                         if let Some(index) = self.index_of(owner)
-                            && self.live(Target::Service(index))
+                            && self.live(index)
                         {
                             self.deliver_ui(index, delivery).await;
                         }
                     },
+                },
+                () = tokio::time::sleep_until(
+                    tokio::time::Instant::from_std(lobby_wake.unwrap_or_else(timers::now)),
+                ), if lobby_wake.is_some() => {
+                    self.tick_lobby(timers::now()).await;
                 },
                 // Time for a frame; the render follows below.
                 () = tokio::time::sleep_until(
@@ -134,41 +124,8 @@ impl Loop {
         self.services.iter().position(|m| m.slot.id == id)
     }
 
-    pub(super) fn target_of(&self, id: u64) -> Option<Target> {
-        if self.director.as_ref().is_some_and(|d| d.slot.id == id) {
-            return Some(Target::Director);
-        }
-        self.index_of(id).map(Target::Service)
-    }
-
-    /// The director first, then every service in start order.
-    pub(super) fn targets(&self) -> Vec<Target> {
-        self.director
-            .as_ref()
-            .map(|_| Target::Director)
-            .into_iter()
-            .chain((0..self.services.len()).map(Target::Service))
-            .collect()
-    }
-
-    pub(super) fn slot_mut(&mut self, target: Target) -> &mut Slot {
-        match target {
-            Target::Director => {
-                &mut self
-                    .director
-                    .as_mut()
-                    .expect("targets only name a director that is running")
-                    .slot
-            },
-            Target::Service(index) => &mut self.services[index].slot,
-        }
-    }
-
     /// Running and not stopping.
-    pub(super) fn live(&self, target: Target) -> bool {
-        match target {
-            Target::Director => self.director.as_ref().is_some_and(|d| !d.slot.stopping),
-            Target::Service(index) => self.services.get(index).is_some_and(|s| !s.slot.stopping),
-        }
+    pub(super) fn live(&self, index: usize) -> bool {
+        self.services.get(index).is_some_and(|s| !s.slot.stopping)
     }
 }
