@@ -15,7 +15,7 @@ use insim::{
 ///
 /// It decides how later packets read. Above all `Fin`: a finish in a race, but
 /// a per-lap signal in every other kind.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionKind {
     /// A race (`Rst` with `qualmins == 0` and a lap or hour count).
     Race {

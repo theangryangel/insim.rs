@@ -19,11 +19,11 @@ use tokio::{
 use crate::kitcar::{Effects, service::Input};
 use crate::{
     kitcar::{
-        director::{DirectorCommand, RaceDirector},
         error::HostError,
         service::{AnyMsg, Context, ErasedService, Pools, Service, Typed},
         task::TaskRequest,
     },
+    lobby::{Lobby, LobbyCommand},
     timers::{self, JobId, Timers},
     ui::Delivery,
     world::World,
@@ -51,13 +51,6 @@ enum Command {
     },
     Stop {
         id: u64,
-        reply: oneshot::Sender<()>,
-    },
-    Direct {
-        director: Box<RaceDirector>,
-        reply: oneshot::Sender<()>,
-    },
-    StopDirector {
         reply: oneshot::Sender<()>,
     },
     Shutdown {
@@ -112,7 +105,7 @@ impl Host {
             connection: sender.clone(),
             receiver,
             world,
-            director: None,
+            lobby: Lobby::new(),
             commands: Vec::new(),
             services: Vec::new(),
             results_tx,
@@ -162,34 +155,6 @@ impl Host {
             commands: self.commands.clone(),
             done: Some(done_rx),
         })
-    }
-
-    /// Hand the races to `director`: lobby setup, restarts and the combo
-    /// rotation. It runs before every service, which can read it with
-    /// [`Context::director`]. There is only ever one, so this replaces any
-    /// director already running (which gets [`Input::Stopping`] first).
-    pub async fn start_director(&self, director: RaceDirector) -> Result<(), HostError> {
-        let (reply, started) = oneshot::channel();
-        self.commands
-            .send(Command::Direct {
-                director: Box::new(director),
-                reply,
-            })
-            .await
-            .map_err(|_| HostError::Closed)?;
-        started.await.map_err(|_| HostError::Closed)
-    }
-
-    /// Stop the director, if one is running. It gets [`Input::Stopping`], and
-    /// from then on services read [`Context::director`] as `None`. The server
-    /// is left as it is: whatever track, race or lobby it's on.
-    pub async fn stop_director(&self) -> Result<(), HostError> {
-        let (reply, stopped) = oneshot::channel();
-        self.commands
-            .send(Command::StopDirector { reply })
-            .await
-            .map_err(|_| HostError::Closed)?;
-        stopped.await.map_err(|_| HostError::Closed)
     }
 
     /// Wait until the connection ends, returning its error if it failed.
@@ -299,32 +264,19 @@ impl Drop for Running {
     }
 }
 
-/// The host's one director.
-struct Directing {
-    slot: Slot,
-    director: RaceDirector,
-}
-
-/// What services read: the world, and the director's status if there is one.
+/// What services read: the world and the lobby's status.
 /// A free function, so callers can still borrow the services mutably.
-fn context<'a>(world: &'a World, director: Option<&'a Directing>, now: Instant) -> Context<'a> {
-    Context::new(world, now).with_director_opt(director.map(|d| d.director.status()))
-}
-
-/// Who an input is for.
-#[derive(Debug, Clone, Copy)]
-enum Target {
-    Director,
-    Service(usize),
+fn context<'a>(world: &'a World, lobby: &'a Lobby, now: Instant) -> Context<'a> {
+    Context::new(world, now).with_lobby(lobby.status())
 }
 
 struct Loop {
     connection: net::Sender,
     receiver: net::Receiver,
     world: World,
-    director: Option<Directing>,
-    /// Commands from services, for the director once their effects are done.
-    commands: Vec<DirectorCommand>,
+    lobby: Lobby,
+    /// Commands from services, for the lobby controller once their effects are done.
+    commands: Vec<LobbyCommand>,
     services: Vec<Running>,
     results_tx: mpsc::UnboundedSender<Fired>,
     task_requests: mpsc::Sender<TaskRequest>,

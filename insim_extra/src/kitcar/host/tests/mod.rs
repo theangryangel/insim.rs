@@ -292,5 +292,5 @@ async fn replaced_tasks_lose_insim_access() {
     .unwrap();
 }
 
-mod director;
+mod lobby;
 mod ui;
