@@ -17,8 +17,8 @@ use insim::{Packet, identifiers::ConnectionId, insim::Mtc, net::Response};
 
 pub use crate::timers::TimerKey;
 use crate::{
+    director::DirectorCommand,
     kitcar::TaskContext,
-    lobby::LobbyCommand,
     timers::{Cancel, Job, When},
     ui::Key,
 };
@@ -40,7 +40,7 @@ pub(crate) enum Effect<M> {
         msg: Box<dyn Any + Send + Sync>,
     },
     Stop,
-    Lobby(LobbyCommand),
+    Director(DirectorCommand),
 }
 
 /// A list of things for the runtime to do, in order.
@@ -74,7 +74,7 @@ impl<M> fmt::Debug for Effects<M> {
                 Effect::Job(job) => list.entry(job),
                 Effect::Send { ucid, key, .. } => list.entry(&("send", ucid, key)),
                 Effect::Stop => list.entry(&"stop"),
-                Effect::Lobby(command) => list.entry(&("lobby", command)),
+                Effect::Director(command) => list.entry(&("director", command)),
             };
         }
         list.finish()
@@ -321,12 +321,12 @@ impl<M: Send + 'static> Effects<M> {
     pub fn stop(self) -> Self {
         self.push(Effect::Stop)
     }
-    /// Steer the host's [`Lobby`](crate::lobby::Lobby), such as applying a
-    /// [`LobbyConfig`](crate::lobby::LobbyConfig), advancing stages,
+    /// Steer the host's [`Director`](crate::director::Director), such as applying a
+    /// [`DirectorConfig`](crate::director::DirectorConfig), advancing stages,
     /// restarting, or ending a session. It acts once these effects are carried
     /// out, before the next service sees the input.
-    pub fn lobby(self, command: LobbyCommand) -> Self {
-        self.push(Effect::Lobby(command))
+    pub fn director(self, command: DirectorCommand) -> Self {
+        self.push(Effect::Director(command))
     }
 
     /// Append `other`.
@@ -357,16 +357,16 @@ impl<M: Send + 'static> Effects<M> {
                     Effect::Job(job) => Effect::Job(job.map(f.clone())),
                     Effect::Send { ucid, key, msg } => Effect::Send { ucid, key, msg },
                     Effect::Stop => Effect::Stop,
-                    Effect::Lobby(command) => Effect::Lobby(command),
+                    Effect::Director(command) => Effect::Director(command),
                 })
                 .collect(),
         }
     }
 
-    /// Commands for the lobby controller, in order. For tests.
-    pub fn lobby_commands(&self) -> impl Iterator<Item = &LobbyCommand> {
+    /// Commands for the director, in order. For tests.
+    pub fn director_commands(&self) -> impl Iterator<Item = &DirectorCommand> {
         self.items.iter().filter_map(|item| match item {
-            Effect::Lobby(command) => Some(command),
+            Effect::Director(command) => Some(command),
             _ => None,
         })
     }

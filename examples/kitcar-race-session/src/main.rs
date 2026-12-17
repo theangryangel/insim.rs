@@ -1,4 +1,4 @@
-//! Minimal `Lobby` example: cycles infinitely through a list of tracks with
+//! Minimal `Director` example: cycles infinitely through a list of tracks with
 //! practice, qualifying, and a race, a compact top-right status/countdown bar,
 //! and admin `!next` / `!rotate` commands.
 //!
@@ -18,19 +18,19 @@ use insim::{
 };
 use insim_extra::{
     chat::ChatCommand,
+    director::{DirectorCommand, DirectorConfig, DirectorEvent, DirectorPhase, NextStage},
     kitcar::{
         Context, Effects, Host,
         error::HostError,
         input::Started,
         services::router::{Caller, Router},
     },
-    lobby::{LobbyCommand, LobbyConfig, LobbyEvent, LobbyPhase, NextStage},
     ui::{self, Node, Ui},
 };
 
 #[derive(Parser, Debug)]
 #[command(
-    about = "Minimal kitcar Lobby example (infinite track cycle with practice -> qualifying -> race)"
+    about = "Minimal kitcar Director example (infinite track cycle with practice -> qualifying -> race)"
 )]
 struct Args {
     /// LFS InSim address (host:port).
@@ -69,12 +69,12 @@ enum Cmd {
 }
 
 struct App {
-    configs: Vec<LobbyConfig>,
+    configs: Vec<DirectorConfig>,
     current: usize,
 }
 
 impl App {
-    fn current(&self) -> &LobbyConfig {
+    fn current(&self) -> &DirectorConfig {
         &self.configs[self.current]
     }
 
@@ -83,18 +83,18 @@ impl App {
         let next = self.current().clone();
         Effects::new()
             .message(format!("^3Next track: ^7{}", next.track), ConnectionId::ALL)
-            .lobby(LobbyCommand::apply(next))
+            .director(DirectorCommand::apply(next))
     }
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
 fn started(app: &mut App, _: &Started, _: &Context<'_>) -> Effects<()> {
-    Effects::new().lobby(LobbyCommand::apply(app.current().clone()))
+    Effects::new().director(DirectorCommand::apply(app.current().clone()))
 }
 
-fn on_lobby(app: &mut App, event: &LobbyEvent, _: &Context<'_>) -> Effects<()> {
+fn on_director(app: &mut App, event: &DirectorEvent, _: &Context<'_>) -> Effects<()> {
     match event {
-        LobbyEvent::Ready(ready) => {
+        DirectorEvent::Ready(ready) => {
             let action = match ready.next {
                 NextStage::Practice => "warm up",
                 NextStage::Qualifying => "qualify",
@@ -105,28 +105,30 @@ fn on_lobby(app: &mut App, event: &LobbyEvent, _: &Context<'_>) -> Effects<()> {
                 ConnectionId::ALL,
             )
         },
-        LobbyEvent::PracticeStarted(started) => Effects::new().message(
+        DirectorEvent::PracticeStarted(started) => Effects::new().message(
             format!(
                 "^3Practice started ({}s) - !next to skip",
                 started.duration.as_secs()
             ),
             ConnectionId::ALL,
         ),
-        LobbyEvent::QualifyingStarted(started) => Effects::new().message(
+        DirectorEvent::QualifyingStarted(started) => Effects::new().message(
             format!(
                 "^3Qualifying started ({}m) - !next to skip",
                 started.duration.as_secs() / 60
             ),
             ConnectionId::ALL,
         ),
-        LobbyEvent::RaceStarted(_) => Effects::new().message("^2Race started!", ConnectionId::ALL),
-        LobbyEvent::GraceStarted(_) => {
+        DirectorEvent::RaceStarted(_) => {
+            Effects::new().message("^2Race started!", ConnectionId::ALL)
+        },
+        DirectorEvent::GraceStarted(_) => {
             Effects::new().message("^3Race finishing soon...", ConnectionId::ALL)
         },
-        LobbyEvent::GraceShortened(_) => {
+        DirectorEvent::GraceShortened(_) => {
             Effects::new().message("^3All drivers finished - ending in 10s", ConnectionId::ALL)
         },
-        LobbyEvent::RaceEnded(ended) if ended.is_final() => app.next_track(),
+        DirectorEvent::RaceEnded(ended) if ended.is_final() => app.next_track(),
         _ => Effects::none(),
     }
 }
@@ -136,27 +138,27 @@ fn on_command(app: &mut App, caller: Caller, cmd: Cmd, _: &Context<'_>) -> Effec
     match cmd {
         Cmd::Next => caller
             .reply("^3Advancing to next stage")
-            .lobby(LobbyCommand::Advance),
+            .director(DirectorCommand::Advance),
         Cmd::Rotate => caller.reply("^3Rotating track").and(app.next_track()),
     }
 }
 
 fn view(app: &App, _ucid: ConnectionId, ui: &mut Ui<'_, ()>, cx: &Context<'_>) -> Option<Node<()>> {
     let track = app.current().track;
-    let status = match cx.lobby().phase {
-        LobbyPhase::SettingUp => "^3Setting up...".to_owned(),
-        LobbyPhase::Ready { next } => match next {
+    let status = match cx.director().phase {
+        DirectorPhase::SettingUp => "^3Setting up...".to_owned(),
+        DirectorPhase::Ready { next } => match next {
             NextStage::Practice => "^2/ready (practice)".to_owned(),
             NextStage::Qualifying => "^2/ready (qualifying)".to_owned(),
             NextStage::Race => "^2/ready (race)".to_owned(),
         },
-        LobbyPhase::Practice { ends_at } => format!("^3Practice {}s", ui.countdown(ends_at)),
-        LobbyPhase::Qualifying { ends_at } => format!("^3Qual {}s", ui.countdown(ends_at)),
-        LobbyPhase::Racing {
+        DirectorPhase::Practice { ends_at } => format!("^3Practice {}s", ui.countdown(ends_at)),
+        DirectorPhase::Qualifying { ends_at } => format!("^3Qual {}s", ui.countdown(ends_at)),
+        DirectorPhase::Racing {
             grace_until: Some(at),
         } => {
             let label = if cx
-                .lobby()
+                .director()
                 .rounds
                 .is_some_and(|(done, total)| done + 1 >= total)
             {
@@ -166,12 +168,14 @@ fn view(app: &App, _ucid: ConnectionId, ui: &mut Ui<'_, ()>, cx: &Context<'_>) -
             };
             format!("^3{label} {}s", ui.countdown(at))
         },
-        LobbyPhase::Racing { grace_until: None } => match cx.lobby().rounds {
+        DirectorPhase::Racing { grace_until: None } => match cx.director().rounds {
             Some((done, total)) => format!("^2Race {}/{total}", done + 1),
             None => "^2Racing".to_owned(),
         },
-        LobbyPhase::StartingQualifying | LobbyPhase::StartingRace => "^3Starting...".to_owned(),
-        LobbyPhase::Idle => "^8Waiting...".to_owned(),
+        DirectorPhase::StartingQualifying | DirectorPhase::StartingRace => {
+            "^3Starting...".to_owned()
+        },
+        DirectorPhase::Idle => "^8Waiting...".to_owned(),
     };
 
     let style = BtnStyle::default().dark().white();
@@ -220,10 +224,10 @@ async fn main() -> Result<(), HostError> {
         "SO1".parse().unwrap(),
         "BL3".parse().unwrap(),
     ];
-    let configs: Vec<LobbyConfig> = tracks
+    let configs: Vec<DirectorConfig> = tracks
         .into_iter()
         .map(|track| {
-            LobbyConfig::untimed(track)
+            DirectorConfig::untimed(track)
                 .laps(RaceLaps::Laps(args.laps.into()))
                 .practice(Duration::from_secs(args.practice_secs))
                 .qual_mins(args.qual_mins)
@@ -237,7 +241,7 @@ async fn main() -> Result<(), HostError> {
         current: 0,
     })
     .on(started)
-    .on(on_lobby)
+    .on(on_director)
     .commands(on_command)
     .view(view);
     let _app = host.start(router).await?;

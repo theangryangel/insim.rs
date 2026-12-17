@@ -34,10 +34,10 @@
 //!   Behaviour that needs a service's state is a struct field with its own
 //!   update method: combine with [`Effects::and`], lift messages with
 //!   [`Effects::map`].
-//! - **Lobby.** The host owns a [`Lobby`] (idle until a service sends
-//!   [`LobbyCommand::apply`]), runs it alongside the [`World`], lets every
-//!   service read its status via [`Context::lobby`], and delivers its
-//!   [`LobbyEvent`]s as [`Input::Lobby`].
+//! - **Director.** The host owns a [`Director`] (idle until a service sends
+//!   [`DirectorCommand::apply`]), runs it alongside the [`World`], lets every
+//!   service read its status via [`Context::director`], and delivers its
+//!   [`DirectorEvent`]s as [`Input::Director`].
 //!
 //! # Routers
 //!
@@ -64,9 +64,9 @@
 //!
 //! [`World`]: crate::world::World
 //! [`Router`]: services::router::Router
-//! [`Lobby`]: crate::lobby::Lobby
-//! [`LobbyCommand::apply`]: crate::lobby::LobbyCommand::apply
-//! [`LobbyEvent`]: crate::lobby::LobbyEvent
+//! [`Director`]: crate::director::Director
+//! [`DirectorCommand::apply`]: crate::director::DirectorCommand::apply
+//! [`DirectorEvent`]: crate::director::DirectorEvent
 //! [`PenaltyClearer`]: services::penalty_clearer::PenaltyClearer
 //! [`World::connections`]: crate::world::World::connections
 

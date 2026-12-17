@@ -26,7 +26,7 @@ impl Loop {
         }
         loop {
             let wake = self.render_at();
-            let lobby_wake = self.lobby.next_deadline();
+            let director_wake = self.director.next_deadline();
             tokio::select! {
                 biased;
                 command = commands.recv() => match command {
@@ -103,9 +103,9 @@ impl Loop {
                     },
                 },
                 () = tokio::time::sleep_until(
-                    tokio::time::Instant::from_std(lobby_wake.unwrap_or_else(timers::now)),
-                ), if lobby_wake.is_some() => {
-                    self.tick_lobby(timers::now()).await;
+                    tokio::time::Instant::from_std(director_wake.unwrap_or_else(timers::now)),
+                ), if director_wake.is_some() => {
+                    self.tick_director(timers::now()).await;
                 },
                 // Time for a frame; the render follows below.
                 () = tokio::time::sleep_until(

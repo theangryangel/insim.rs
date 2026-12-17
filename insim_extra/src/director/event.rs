@@ -1,6 +1,6 @@
-//! Typed lifecycle events emitted by [`Lobby`](super::Lobby).
+//! Typed lifecycle events emitted by [`Director`](super::Director).
 //!
-//! [`LobbyEvent`] wraps one payload struct per variant so callers (such as
+//! [`DirectorEvent`] wraps one payload struct per variant so callers (such as
 //! kitcar's [`Router::on`](crate::kitcar::services::router::Router::on)) can
 //! subscribe to individual events by type.
 
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use super::NextStage;
 
-/// The lobby is configured for the active [`LobbyConfig`](super::LobbyConfig)
+/// The lobby is configured for the active [`DirectorConfig`](super::DirectorConfig)
 /// and ready for `/ready`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ready {
@@ -48,13 +48,13 @@ pub struct QualifyingEnded;
 pub struct RaceStarted;
 
 /// A managed race ended (finished, `/end`, or `/restart`). Not emitted when
-/// interrupted by a new [`Lobby::apply`](super::Lobby::apply) or when everyone
+/// interrupted by a new [`Director::apply`](super::Director::apply) or when everyone
 /// leaves the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RaceEnded {
     /// 1-based count of completed rounds on the active config.
     pub round: u32,
-    /// Configured [`LobbyConfig::rounds`](super::LobbyConfig::rounds), if set.
+    /// Configured [`DirectorConfig::rounds`](super::DirectorConfig::rounds), if set.
     pub total: Option<u32>,
 }
 
@@ -81,10 +81,10 @@ pub struct GraceShortened {
     pub until: Instant,
 }
 
-/// A lifecycle event emitted by [`Lobby`](super::Lobby).
+/// A lifecycle event emitted by [`Director`](super::Director).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum LobbyEvent {
+pub enum DirectorEvent {
     /// The lobby is configured and ready for `/ready`.
     Ready(Ready),
     /// Practice session started.

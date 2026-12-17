@@ -1,11 +1,11 @@
-//! Sans-IO [`Lobby`]: LFS track/layout setup, vehicle restrictions and
+//! Sans-IO [`Director`]: LFS track/layout setup, vehicle restrictions and
 //! handicaps, practice → qualifying → race staging, post-finish auto-end grace
 //! timers, in-place restarts, and mid-session takeover.
 //!
 //! Policy — combo rotations, database loading, race counts, chat messages —
-//! belongs to the game. Call [`Lobby::apply`] with a [`LobbyConfig`], feed it
+//! belongs to the game. Call [`Director::apply`] with a [`DirectorConfig`], feed it
 //! packets, [`WorldEvent`]s, and timer ticks, send the returned packets, and
-//! react to its typed [`LobbyEvent`]s.
+//! react to its typed [`DirectorEvent`]s.
 
 mod config;
 pub mod event;
@@ -15,9 +15,9 @@ mod tests;
 
 use std::time::{Duration, Instant};
 
-pub use config::{AllowedVehicle, Handicap, Layout, LobbyConfig};
+pub use config::{AllowedVehicle, DirectorConfig, Handicap, Layout};
 pub use event::{
-    GraceShortened, GraceStarted, LobbyEvent, PracticeEnded, PracticeStarted, QualifyingEnded,
+    DirectorEvent, GraceShortened, GraceStarted, PracticeEnded, PracticeStarted, QualifyingEnded,
     QualifyingStarted, RaceEnded, RaceStarted, Ready,
 };
 use insim::{Packet, insim::RaceLaps};
@@ -33,18 +33,18 @@ use crate::{
     },
 };
 
-/// Output of one [`Lobby`] step: packets to send in order, and typed lifecycle
+/// Output of one [`Director`] step: packets to send in order, and typed lifecycle
 /// events to deliver.
 #[derive(Debug, Default)]
-#[must_use = "lobby output does nothing unless packets are sent and events handled"]
-pub struct LobbyOutput {
+#[must_use = "director output does nothing unless packets are sent and events handled"]
+pub struct DirectorOutput {
     /// Packets to send to LFS, in order.
     pub packets: Vec<Packet>,
     /// Lifecycle events emitted during this step, in order.
-    pub events: Vec<LobbyEvent>,
+    pub events: Vec<DirectorEvent>,
 }
 
-impl LobbyOutput {
+impl DirectorOutput {
     /// Whether this step produced neither packets nor events.
     pub fn is_empty(&self) -> bool {
         self.packets.is_empty() && self.events.is_empty()
@@ -62,7 +62,7 @@ pub enum NextStage {
     Race,
 }
 
-/// Internal state machine of [`Lobby`].
+/// Internal state machine of [`Director`].
 #[derive(Debug, Default)]
 enum State {
     /// Idle (no config applied yet), or waiting for the lobby / next session.
@@ -109,15 +109,16 @@ impl State {
     }
 }
 
-/// Public phase of a [`Lobby`], exposed on [`LobbyStatus::phase`].
+/// Public phase of a [`Director`], exposed on [`DirectorStatus::phase`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum LobbyPhase {
+pub enum DirectorPhase {
     /// Idle (no config applied yet), or waiting for the lobby / next session.
     #[default]
     Idle,
-    /// A track change or layout clear/load is in flight.
+    /// Ending a session for setup, or a track change / layout clear/load is in
+    /// flight.
     SettingUp,
-    /// The lobby is configured for [`LobbyStatus::config`] and ready for
+    /// The lobby is configured for [`DirectorStatus::config`] and ready for
     /// `/ready`.
     Ready {
         /// Which stage starts when players `/ready`.
@@ -144,30 +145,30 @@ pub enum LobbyPhase {
     },
 }
 
-/// Read-only snapshot of a [`Lobby`], exposed to services via
-/// [`Context::lobby`](crate::kitcar::Context::lobby).
+/// Read-only snapshot of a [`Director`], exposed to services via
+/// [`Context::director`](crate::kitcar::Context::director).
 #[derive(Debug, Clone, Copy, Default)]
-pub struct LobbyStatus<'a> {
+pub struct DirectorStatus<'a> {
     /// Current lobby phase.
-    pub phase: LobbyPhase,
+    pub phase: DirectorPhase,
     /// The config currently set up on the server. `None` until the first
     /// config finishes setup.
-    pub config: Option<&'a LobbyConfig>,
+    pub config: Option<&'a DirectorConfig>,
     /// Completed and total rounds on the active config, if
-    /// [`LobbyConfig::rounds`] is set: `(0, 3)` during the first of three.
+    /// [`DirectorConfig::rounds`] is set: `(0, 3)` during the first of three.
     pub rounds: Option<(u32, u32)>,
 }
 
-/// Steers a [`Lobby`], such as from a kitcar service via
-/// [`Effects::lobby`](crate::kitcar::Effects::lobby).
+/// Steers a [`Director`], such as from a kitcar service via
+/// [`Effects::director`](crate::kitcar::Effects::director).
 #[derive(Debug, Clone)]
 #[non_exhaustive]
-pub enum LobbyCommand {
+pub enum DirectorCommand {
     /// Apply `config` to the server. If a managed session is running and track,
     /// layout, and vehicles are unchanged, applies the new session settings in
     /// place via `/restart` or `/qualify`; otherwise ends the session and
     /// reconciles in the lobby.
-    Apply(Box<LobbyConfig>),
+    Apply(Box<DirectorConfig>),
     /// End the current stage early and move to the next one:
     /// `Practice` → `Qualifying`/`Race`, `Qualifying` → `Race`, `Racing` → `/end`.
     Advance,
@@ -177,9 +178,9 @@ pub enum LobbyCommand {
     End,
 }
 
-impl LobbyCommand {
+impl DirectorCommand {
     /// Apply `config` to the server.
-    pub fn apply(config: LobbyConfig) -> Self {
+    pub fn apply(config: DirectorConfig) -> Self {
         Self::Apply(Box::new(config))
     }
 }
@@ -187,16 +188,16 @@ impl LobbyCommand {
 /// Sans-IO LFS lobby and race-weekend controller.
 ///
 /// Starts idle and does nothing until [`apply`](Self::apply) is called with a
-/// [`LobbyConfig`]. Once a config is applied, it reconciles the lobby (or takes
+/// [`DirectorConfig`]. Once a config is applied, it reconciles the lobby (or takes
 /// over an occupied mid-session), runs optional practice and qualifying stages
 /// before the race, optionally ends finished races after a grace/settle window,
-/// and emits typed [`LobbyEvent`]s.
+/// and emits typed [`DirectorEvent`]s.
 #[derive(Debug, Default)]
-pub struct Lobby {
+pub struct Director {
     /// Desired config from the most recent [`apply`](Self::apply).
-    desired: Option<LobbyConfig>,
+    desired: Option<DirectorConfig>,
     /// Config last set up on the server.
-    set_up: Option<LobbyConfig>,
+    set_up: Option<DirectorConfig>,
     /// A newer `desired` arrived while an LFS track/layout load was in flight.
     pending_reconcile: bool,
     state: State,
@@ -206,7 +207,7 @@ pub struct Lobby {
     qualifying_pending: Option<u8>,
 }
 
-impl Lobby {
+impl Director {
     /// Create an idle lobby controller. It takes no action until
     /// [`apply`](Self::apply) is called.
     pub fn new() -> Self {
@@ -241,24 +242,24 @@ impl Lobby {
     }
 
     /// Read-only status snapshot.
-    pub fn status(&self) -> LobbyStatus<'_> {
-        let phase = if self.pending_reconcile || matches!(self.state, State::SettingUp(_)) {
-            LobbyPhase::SettingUp
+    pub fn status(&self) -> DirectorStatus<'_> {
+        let phase = if self.pending_reconcile || (self.desired.is_some() && !self.configured) {
+            DirectorPhase::SettingUp
         } else {
             match self.state {
-                State::Idle | State::EndingForSetup | State::AwaitingEnd => LobbyPhase::Idle,
-                State::SettingUp(_) => LobbyPhase::SettingUp,
-                State::Ready => LobbyPhase::Ready {
+                State::Idle | State::AwaitingEnd => DirectorPhase::Idle,
+                State::SettingUp(_) | State::EndingForSetup => DirectorPhase::SettingUp,
+                State::Ready => DirectorPhase::Ready {
                     next: self.next_stage(),
                 },
-                State::Practice { ends_at } => LobbyPhase::Practice { ends_at },
-                State::StartingQualifying => LobbyPhase::StartingQualifying,
-                State::Qualifying { ends_at } => LobbyPhase::Qualifying { ends_at },
-                State::StartingRace => LobbyPhase::StartingRace,
-                State::Racing { grace_until } => LobbyPhase::Racing { grace_until },
+                State::Practice { ends_at } => DirectorPhase::Practice { ends_at },
+                State::StartingQualifying => DirectorPhase::StartingQualifying,
+                State::Qualifying { ends_at } => DirectorPhase::Qualifying { ends_at },
+                State::StartingRace => DirectorPhase::StartingRace,
+                State::Racing { grace_until } => DirectorPhase::Racing { grace_until },
             }
         };
-        LobbyStatus {
+        DirectorStatus {
             phase,
             config: self.set_up.as_ref(),
             rounds: self.rounds(),
@@ -278,13 +279,18 @@ impl Lobby {
         }
     }
 
-    /// Apply a [`LobbyCommand`].
-    pub fn command(&mut self, command: LobbyCommand, world: &World, now: Instant) -> LobbyOutput {
+    /// Apply a [`DirectorCommand`].
+    pub fn command(
+        &mut self,
+        command: DirectorCommand,
+        world: &World,
+        now: Instant,
+    ) -> DirectorOutput {
         match command {
-            LobbyCommand::Apply(config) => self.apply(*config, world, now),
-            LobbyCommand::Advance => self.advance(),
-            LobbyCommand::Restart => self.restart(),
-            LobbyCommand::End => self.end(),
+            DirectorCommand::Apply(config) => self.apply(*config, world, now),
+            DirectorCommand::Advance => self.advance(),
+            DirectorCommand::Restart => self.restart(),
+            DirectorCommand::End => self.end(),
         }
     }
 
@@ -299,9 +305,9 @@ impl Lobby {
     /// Otherwise, any running session is ended without emitting [`RaceEnded`],
     /// and the server is reconciled in the lobby. If an LFS track or layout
     /// load is already in flight, the new config is queued until LFS settles.
-    pub fn apply(&mut self, config: LobbyConfig, world: &World, now: Instant) -> LobbyOutput {
-        let mut out = LobbyOutput::default();
-        tracing::info!(track = %config.track, "applying lobby config");
+    pub fn apply(&mut self, config: DirectorConfig, world: &World, now: Instant) -> DirectorOutput {
+        let mut out = DirectorOutput::default();
+        tracing::info!(track = %config.track, "applying director config");
 
         let practice = config.practice.filter(|d| !d.is_zero());
         let qualifying = (config.qual_mins > 0).then_some(config.qual_mins);
@@ -319,10 +325,12 @@ impl Lobby {
         {
             tracing::info!(track = %config.track, "restarting session in place with updated settings");
             match self.state {
-                State::Practice { .. } => out.events.push(LobbyEvent::PracticeEnded(PracticeEnded)),
+                State::Practice { .. } => {
+                    out.events.push(DirectorEvent::PracticeEnded(PracticeEnded))
+                },
                 State::Qualifying { .. } => {
                     out.events
-                        .push(LobbyEvent::QualifyingEnded(QualifyingEnded));
+                        .push(DirectorEvent::QualifyingEnded(QualifyingEnded));
                 },
                 _ => {},
             }
@@ -366,8 +374,8 @@ impl Lobby {
     /// - `Practice` → Qualifying (if configured) or Race
     /// - `Qualifying` → Race
     /// - `Racing` → `/end`
-    pub fn advance(&mut self) -> LobbyOutput {
-        let mut out = LobbyOutput::default();
+    pub fn advance(&mut self) -> DirectorOutput {
+        let mut out = DirectorOutput::default();
         match self.state {
             State::Practice { .. } => self.finish_practice(&mut out),
             State::Qualifying { .. } => {
@@ -375,7 +383,7 @@ impl Lobby {
                     self.qualifying_pending = None;
                     self.state = State::StartingRace;
                     out.events
-                        .push(LobbyEvent::QualifyingEnded(QualifyingEnded));
+                        .push(DirectorEvent::QualifyingEnded(QualifyingEnded));
                     push_session_settings(&config, config.laps, 0, &mut out);
                     out.packets.push(commands::restart().into());
                 }
@@ -391,8 +399,8 @@ impl Lobby {
 
     /// Restart the active session (`/restart`). No-op if not in a managed
     /// session.
-    pub fn restart(&mut self) -> LobbyOutput {
-        let mut out = LobbyOutput::default();
+    pub fn restart(&mut self) -> DirectorOutput {
+        let mut out = DirectorOutput::default();
         match self.state {
             State::Practice { .. } => self.finish_practice(&mut out),
             State::Racing { .. } => {
@@ -407,20 +415,20 @@ impl Lobby {
 
     /// End the active session and return to the lobby (`/end`). No-op if not in
     /// a managed session.
-    pub fn end(&mut self) -> LobbyOutput {
-        let mut out = LobbyOutput::default();
+    pub fn end(&mut self) -> DirectorOutput {
+        let mut out = DirectorOutput::default();
         match self.state {
             State::Practice { .. } => {
                 tracing::info!("ending practice");
                 self.state = State::Idle;
-                out.events.push(LobbyEvent::PracticeEnded(PracticeEnded));
+                out.events.push(DirectorEvent::PracticeEnded(PracticeEnded));
                 out.packets.push(commands::end().into());
             },
             State::Qualifying { .. } => {
                 tracing::info!("ending qualifying");
                 self.state = State::Idle;
                 out.events
-                    .push(LobbyEvent::QualifyingEnded(QualifyingEnded));
+                    .push(DirectorEvent::QualifyingEnded(QualifyingEnded));
                 out.packets.push(commands::end().into());
             },
             State::Racing { .. } => {
@@ -434,8 +442,8 @@ impl Lobby {
     }
 
     /// Feed a raw InSim packet (after [`World::apply`]).
-    pub fn on_packet(&mut self, packet: &Packet, world: &World, now: Instant) -> LobbyOutput {
-        let mut out = LobbyOutput::default();
+    pub fn on_packet(&mut self, packet: &Packet, world: &World, now: Instant) -> DirectorOutput {
+        let mut out = DirectorOutput::default();
         if self.desired.is_none() {
             return out;
         }
@@ -444,8 +452,8 @@ impl Lobby {
     }
 
     /// Feed a [`WorldEvent`] (after [`World::apply`]).
-    pub fn on_world(&mut self, event: &WorldEvent, world: &World, now: Instant) -> LobbyOutput {
-        let mut out = LobbyOutput::default();
+    pub fn on_world(&mut self, event: &WorldEvent, world: &World, now: Instant) -> DirectorOutput {
+        let mut out = DirectorOutput::default();
         if self.desired.is_none() {
             return out;
         }
@@ -472,13 +480,13 @@ impl Lobby {
             },
             WorldEvent::SessionEnded(_) if matches!(self.state, State::Practice { .. }) => {
                 self.state = State::Idle;
-                out.events.push(LobbyEvent::PracticeEnded(PracticeEnded));
+                out.events.push(DirectorEvent::PracticeEnded(PracticeEnded));
                 handled = true;
             },
             WorldEvent::SessionEnded(_) if matches!(self.state, State::Qualifying { .. }) => {
                 self.state = State::StartingRace;
                 out.events
-                    .push(LobbyEvent::QualifyingEnded(QualifyingEnded));
+                    .push(DirectorEvent::QualifyingEnded(QualifyingEnded));
                 handled = true;
             },
             WorldEvent::SessionEnded(_) if self.state.in_session() => {
@@ -486,7 +494,7 @@ impl Lobby {
                 self.rounds_done += 1;
                 let total = self.set_up.as_ref().and_then(|c| c.rounds);
                 self.state = State::Idle;
-                out.events.push(LobbyEvent::RaceEnded(RaceEnded {
+                out.events.push(DirectorEvent::RaceEnded(RaceEnded {
                     round: self.rounds_done,
                     total,
                 }));
@@ -505,11 +513,11 @@ impl Lobby {
                 tracing::info!("everyone left, waiting for players");
                 match self.state {
                     State::Practice { .. } => {
-                        out.events.push(LobbyEvent::PracticeEnded(PracticeEnded));
+                        out.events.push(DirectorEvent::PracticeEnded(PracticeEnded));
                     },
                     State::Qualifying { .. } => {
                         out.events
-                            .push(LobbyEvent::QualifyingEnded(QualifyingEnded));
+                            .push(DirectorEvent::QualifyingEnded(QualifyingEnded));
                     },
                     State::StartingQualifying | State::StartingRace => {
                         self.configured = false;
@@ -547,8 +555,8 @@ impl Lobby {
 
     /// Advance timers (practice expiry, grace expiry, layout setup timeouts and
     /// periodic `Axi` probes).
-    pub fn tick(&mut self, world: &World, now: Instant) -> LobbyOutput {
-        let mut out = LobbyOutput::default();
+    pub fn tick(&mut self, world: &World, now: Instant) -> DirectorOutput {
+        let mut out = DirectorOutput::default();
         if self.desired.is_none() {
             return out;
         }
@@ -568,7 +576,7 @@ impl Lobby {
         out
     }
 
-    fn start_session(&mut self, kind: SessionKind, now: Instant, out: &mut LobbyOutput) {
+    fn start_session(&mut self, kind: SessionKind, now: Instant, out: &mut DirectorOutput) {
         if matches!(self.state, State::StartingRace)
             && matches!(kind, SessionKind::Practice)
             && self
@@ -588,7 +596,7 @@ impl Lobby {
             let ends_at = now + duration;
             self.state = State::Practice { ends_at };
             out.events
-                .push(LobbyEvent::PracticeStarted(PracticeStarted {
+                .push(DirectorEvent::PracticeStarted(PracticeStarted {
                     duration,
                     ends_at,
                 }));
@@ -600,7 +608,7 @@ impl Lobby {
             let ends_at = now + duration;
             self.state = State::Qualifying { ends_at };
             out.events
-                .push(LobbyEvent::QualifyingStarted(QualifyingStarted {
+                .push(DirectorEvent::QualifyingStarted(QualifyingStarted {
                     duration,
                     ends_at,
                 }));
@@ -611,15 +619,15 @@ impl Lobby {
         self.practice_pending = None;
         self.qualifying_pending = None;
         self.state = State::Racing { grace_until: None };
-        out.events.push(LobbyEvent::RaceStarted(RaceStarted));
+        out.events.push(DirectorEvent::RaceStarted(RaceStarted));
     }
 
-    fn finish_practice(&mut self, out: &mut LobbyOutput) {
+    fn finish_practice(&mut self, out: &mut DirectorOutput) {
         let Some(config) = self.set_up.clone() else {
             return;
         };
         self.practice_pending = None;
-        out.events.push(LobbyEvent::PracticeEnded(PracticeEnded));
+        out.events.push(DirectorEvent::PracticeEnded(PracticeEnded));
         if let Some(mins) = self.qualifying_pending {
             self.state = State::StartingQualifying;
             push_session_settings(&config, config.laps, mins, out);
@@ -631,7 +639,7 @@ impl Lobby {
         }
     }
 
-    fn watch_finish(&mut self, world: &World, now: Instant, out: &mut LobbyOutput) {
+    fn watch_finish(&mut self, world: &World, now: Instant, out: &mut DirectorOutput) {
         let Some(config) = &self.set_up else {
             return;
         };
@@ -654,9 +662,10 @@ impl Lobby {
             let settled = now + settle;
             if settled < end_at {
                 *grace_until = Some(settled);
-                out.events.push(LobbyEvent::GraceShortened(GraceShortened {
-                    until: settled,
-                }));
+                out.events
+                    .push(DirectorEvent::GraceShortened(GraceShortened {
+                        until: settled,
+                    }));
                 return;
             }
         }
@@ -664,21 +673,21 @@ impl Lobby {
         if first {
             *grace_until = Some(end_at);
             out.events
-                .push(LobbyEvent::GraceStarted(GraceStarted { until: end_at }));
+                .push(DirectorEvent::GraceStarted(GraceStarted { until: end_at }));
         }
     }
 
     /// Leave an active session before sending `/end` so the interrupted
     /// session does not emit [`RaceEnded`].
-    fn end_session_for_setup(&mut self, out: &mut LobbyOutput) {
+    fn end_session_for_setup(&mut self, out: &mut DirectorOutput) {
         if !self.state.in_session() {
             return;
         }
         match self.state {
-            State::Practice { .. } => out.events.push(LobbyEvent::PracticeEnded(PracticeEnded)),
+            State::Practice { .. } => out.events.push(DirectorEvent::PracticeEnded(PracticeEnded)),
             State::Qualifying { .. } => {
                 out.events
-                    .push(LobbyEvent::QualifyingEnded(QualifyingEnded));
+                    .push(DirectorEvent::QualifyingEnded(QualifyingEnded));
             },
             _ => {},
         }
@@ -687,7 +696,7 @@ impl Lobby {
     }
 
     /// Configure a known lobby, even if there are no players.
-    fn reconcile_lobby(&mut self, world: &World, now: Instant, out: &mut LobbyOutput) -> bool {
+    fn reconcile_lobby(&mut self, world: &World, now: Instant, out: &mut DirectorOutput) -> bool {
         let Some(track) = world.lobby_track() else {
             return false;
         };
@@ -698,7 +707,7 @@ impl Lobby {
             if self.configured && !self.pending_reconcile {
                 self.state = State::Ready;
                 let next = self.next_stage();
-                out.events.push(LobbyEvent::Ready(Ready { next }));
+                out.events.push(DirectorEvent::Ready(Ready { next }));
                 return true;
             }
             self.state = State::Idle;
@@ -709,7 +718,7 @@ impl Lobby {
 
     /// End an occupied session that started before the controller was
     /// configured.
-    fn take_over(&mut self, world: &World, out: &mut LobbyOutput) {
+    fn take_over(&mut self, world: &World, out: &mut DirectorOutput) {
         if self.configured
             || self.state.in_session()
             || matches!(self.state, State::EndingForSetup)

@@ -9,8 +9,8 @@ use std::{
 use insim::{Packet, identifiers::ConnectionId, net::Response};
 
 use crate::{
+    director::{DirectorEvent, DirectorStatus},
     kitcar::effects::Effects,
-    lobby::{LobbyEvent, LobbyStatus},
     ui::{Delivery, Key, Node, Outbox, Screen, Ui, id_pool::ClickIdPool},
     world::{World, WorldEvent},
 };
@@ -63,8 +63,8 @@ pub enum Input<M> {
     /// A world change caused by the preceding packet, or
     /// [`WorldEvent::Ready`] once the world has caught up after connecting.
     World(WorldEvent),
-    /// A lifecycle event from the host's [`Lobby`](crate::lobby::Lobby).
-    Lobby(LobbyEvent),
+    /// A lifecycle event from the host's [`Director`](crate::director::Director).
+    Director(DirectorEvent),
     /// One of the service's own messages.
     Msg(M),
     /// The last input. Packets returned now are still sent; timers and tasks
@@ -78,7 +78,7 @@ impl<M> Input<M> {
             Self::Started => Input::Started,
             Self::Packet(packet) => Input::Packet(packet),
             Self::World(event) => Input::World(event),
-            Self::Lobby(event) => Input::Lobby(event),
+            Self::Director(event) => Input::Director(event),
             Self::Msg(msg) => Input::Msg(f(msg)),
             Self::Stopping => Input::Stopping,
         }
@@ -97,10 +97,10 @@ impl<M> Input<M> {
             _ => None,
         }
     }
-    /// The lobby event, if any.
-    pub fn lobby(&self) -> Option<&LobbyEvent> {
+    /// The director event, if any.
+    pub fn director(&self) -> Option<&DirectorEvent> {
         match self {
-            Self::Lobby(event) => Some(event),
+            Self::Director(event) => Some(event),
             _ => None,
         }
     }
@@ -110,7 +110,7 @@ impl<M> Input<M> {
 #[derive(Debug, Clone, Copy)]
 pub struct Context<'a> {
     world: &'a World,
-    lobby: LobbyStatus<'a>,
+    director: DirectorStatus<'a>,
     now: Instant,
 }
 
@@ -119,20 +119,20 @@ impl<'a> Context<'a> {
     pub fn new(world: &'a World, now: Instant) -> Self {
         Self {
             world,
-            lobby: LobbyStatus::default(),
+            director: DirectorStatus::default(),
             now,
         }
     }
-    /// With a lobby status to read, as the host gives every service.
-    /// Tests build a [`LobbyStatus`] directly.
-    pub fn with_lobby(mut self, lobby: LobbyStatus<'a>) -> Self {
-        self.lobby = lobby;
+    /// With a director status to read, as the host gives every service.
+    /// Tests build a [`DirectorStatus`] directly.
+    pub fn with_director(mut self, director: DirectorStatus<'a>) -> Self {
+        self.director = director;
         self
     }
-    /// What the host's [`Lobby`](crate::lobby::Lobby) is doing: current phase
+    /// What the host's [`Director`](crate::director::Director) is doing: current phase
     /// and active config.
-    pub fn lobby(&self) -> LobbyStatus<'a> {
-        self.lobby
+    pub fn director(&self) -> DirectorStatus<'a> {
+        self.director
     }
     /// The server mirror, already updated for this input.
     pub fn world(&self) -> &'a World {

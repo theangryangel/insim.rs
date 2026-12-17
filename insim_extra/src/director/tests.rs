@@ -15,9 +15,9 @@ use insim::{
 };
 
 use super::{
-    AllowedVehicle, GraceShortened, Handicap, Layout, Lobby, LobbyConfig, LobbyEvent, LobbyOutput,
-    LobbyPhase, NextStage, PracticeEnded, PracticeStarted, QualifyingEnded, QualifyingStarted,
-    RaceEnded, RaceStarted, Ready, StartOrder,
+    AllowedVehicle, Director, DirectorConfig, DirectorEvent, DirectorOutput, DirectorPhase,
+    GraceShortened, Handicap, Layout, NextStage, PracticeEnded, PracticeStarted, QualifyingEnded,
+    QualifyingStarted, RaceEnded, RaceStarted, Ready, StartOrder,
     setup::{
         AUTOLOAD_PROBE_TIMEOUT, LAYOUT_CLEAR_TIMEOUT, LAYOUT_LOAD_TIMEOUT, LAYOUT_PROBE_INTERVAL,
         TRACK_LOAD_TIMEOUT,
@@ -37,7 +37,7 @@ fn ky1x() -> Track {
     "KY1X".parse().unwrap()
 }
 
-fn commands(out: &LobbyOutput) -> Vec<String> {
+fn commands(out: &DirectorOutput) -> Vec<String> {
     out.packets
         .iter()
         .filter_map(|p| match p {
@@ -74,7 +74,12 @@ fn connect(ucid: u8, uname: &str) -> Packet {
     .into()
 }
 
-fn feed(world: &mut World, director: &mut Lobby, packet: Packet, now: Instant) -> LobbyOutput {
+fn feed(
+    world: &mut World,
+    director: &mut Director,
+    packet: Packet,
+    now: Instant,
+) -> DirectorOutput {
     let applied = world.apply(&packet);
     let mut out = director.on_packet(&packet, world, now);
     for event in &applied.events {
@@ -88,10 +93,10 @@ fn feed(world: &mut World, director: &mut Lobby, packet: Packet, now: Instant) -
 #[test]
 fn idle_director_does_nothing_until_apply() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let now = Instant::now();
 
-    assert_eq!(director.status().phase, LobbyPhase::Idle);
+    assert_eq!(director.status().phase, DirectorPhase::Idle);
     assert!(director.status().config.is_none());
     assert!(director.next_deadline().is_none());
 
@@ -107,11 +112,11 @@ fn idle_director_does_nothing_until_apply() {
 #[test]
 fn configures_lobby_on_same_track_and_emits_ready() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let now = Instant::now();
     let _ = world.apply(&lobby(bl1()));
 
-    let config = LobbyConfig::untimed(bl1())
+    let config = DirectorConfig::untimed(bl1())
         .laps(RaceLaps::Laps(5))
         .wind(1)
         .start(StartOrder::Reverse)
@@ -130,13 +135,13 @@ fn configures_lobby_on_same_track_and_emits_ready() {
     assert!(cmds.contains(&"/axclear".to_owned()), "{cmds:?}");
     assert_eq!(
         out.events,
-        [LobbyEvent::Ready(Ready {
+        [DirectorEvent::Ready(Ready {
             next: NextStage::Race
         })]
     );
     assert_eq!(
         director.status().phase,
-        LobbyPhase::Ready {
+        DirectorPhase::Ready {
             next: NextStage::Race
         }
     );
@@ -146,15 +151,15 @@ fn configures_lobby_on_same_track_and_emits_ready() {
 #[test]
 fn track_change_and_axload_state_machine() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let t0 = Instant::now();
     let _ = world.apply(&lobby(bl1()));
 
-    let config = LobbyConfig::untimed(ky1x()).layout(Layout::Axload("Lake Kyoto".into()));
+    let config = DirectorConfig::untimed(ky1x()).layout(Layout::Axload("Lake Kyoto".into()));
     let out = director.apply(config, &world, t0);
     assert_eq!(commands(&out), ["/clear", "/track KY1X"]);
     assert!(out.events.is_empty());
-    assert_eq!(director.status().phase, LobbyPhase::SettingUp);
+    assert_eq!(director.status().phase, DirectorPhase::SettingUp);
 
     // Track changes -> lobby settings sent, waiting for "Track loaded (".
     let out = feed(&mut world, &mut director, lobby(ky1x()), t0);
@@ -214,13 +219,13 @@ fn track_change_and_axload_state_machine() {
     );
     assert_eq!(
         out.events,
-        [LobbyEvent::Ready(Ready {
+        [DirectorEvent::Ready(Ready {
             next: NextStage::Race
         })]
     );
     assert_eq!(
         director.status().phase,
-        LobbyPhase::Ready {
+        DirectorPhase::Ready {
             next: NextStage::Race
         }
     );
@@ -230,11 +235,11 @@ fn track_change_and_axload_state_machine() {
 #[test]
 fn autoloaded_layout_after_track_change_skips_reload() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let now = Instant::now();
     let _ = world.apply(&lobby(bl1()));
 
-    let config = LobbyConfig::untimed(ky1x()).layout(Layout::Axload("Lake Kyoto".into()));
+    let config = DirectorConfig::untimed(ky1x()).layout(Layout::Axload("Lake Kyoto".into()));
     let _ = director.apply(config, &world, now);
     let _ = feed(&mut world, &mut director, lobby(ky1x()), now);
     let _ = feed(
@@ -257,13 +262,13 @@ fn autoloaded_layout_after_track_change_skips_reload() {
     );
     assert_eq!(
         out.events,
-        [LobbyEvent::Ready(Ready {
+        [DirectorEvent::Ready(Ready {
             next: NextStage::Race
         })]
     );
     assert_eq!(
         director.status().phase,
-        LobbyPhase::Ready {
+        DirectorPhase::Ready {
             next: NextStage::Race
         }
     );
@@ -272,11 +277,11 @@ fn autoloaded_layout_after_track_change_skips_reload() {
 #[test]
 fn retries_clear_and_load_when_host_is_loading_track() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let t0 = Instant::now();
     let _ = world.apply(&lobby(ky1x()));
 
-    let config = LobbyConfig::untimed(ky1x()).layout(Layout::Axload("Circuit".into()));
+    let config = DirectorConfig::untimed(ky1x()).layout(Layout::Axload("Circuit".into()));
     let out = director.apply(config, &world, t0);
     assert!(commands(&out).contains(&"/axclear".to_owned()));
 
@@ -336,7 +341,7 @@ fn retries_clear_and_load_when_host_is_loading_track() {
     );
     assert_eq!(
         out.events,
-        [LobbyEvent::Ready(Ready {
+        [DirectorEvent::Ready(Ready {
             next: NextStage::Race
         })]
     );
@@ -345,7 +350,7 @@ fn retries_clear_and_load_when_host_is_loading_track() {
 #[test]
 fn clear_layout_reprobes_axi_and_times_out_cleanly() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let t0 = Instant::now();
     let _ = world.apply(&lobby(ky1x()));
 
@@ -356,7 +361,7 @@ fn clear_layout_reprobes_axi_and_times_out_cleanly() {
         heading: 0,
     };
     let config =
-        LobbyConfig::untimed(ky1x()).layout(Layout::Objects(vec![ObjectInfo::Unknown(raw)]));
+        DirectorConfig::untimed(ky1x()).layout(Layout::Objects(vec![ObjectInfo::Unknown(raw)]));
     let _ = director.apply(config, &world, t0);
     assert_eq!(director.next_deadline(), Some(t0 + LAYOUT_PROBE_INTERVAL));
 
@@ -380,7 +385,7 @@ fn clear_layout_reprobes_axi_and_times_out_cleanly() {
     )));
     assert_eq!(
         out.events,
-        [LobbyEvent::Ready(Ready {
+        [DirectorEvent::Ready(Ready {
             next: NextStage::Race
         })]
     );
@@ -389,11 +394,11 @@ fn clear_layout_reprobes_axi_and_times_out_cleanly() {
 #[test]
 fn apply_during_layout_load_defers_until_current_load_settles() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let now = Instant::now();
     let _ = world.apply(&lobby(ky1x()));
 
-    let first = LobbyConfig::untimed(ky1x()).layout(Layout::Axload("First".into()));
+    let first = DirectorConfig::untimed(ky1x()).layout(Layout::Axload("First".into()));
     let _ = director.apply(first, &world, now);
     let _ = feed(
         &mut world,
@@ -407,13 +412,13 @@ fn apply_during_layout_load_defers_until_current_load_settles() {
     );
 
     // Now mid-/axload on KY1X; apply a new config on BL1.
-    let second = LobbyConfig::untimed(bl1());
+    let second = DirectorConfig::untimed(bl1());
     let out = director.apply(second, &world, now);
     assert!(
         out.is_empty(),
         "should wait for in-flight /axload to settle"
     );
-    assert_eq!(director.status().phase, LobbyPhase::SettingUp);
+    assert_eq!(director.status().phase, DirectorPhase::SettingUp);
 
     // Old /axload settles -> director immediately switches track to BL1.
     let out = feed(
@@ -429,18 +434,18 @@ fn apply_during_layout_load_defers_until_current_load_settles() {
 #[test]
 fn apply_restarts_in_place_when_track_layout_and_vehicles_match() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let now = Instant::now();
     let _ = world.apply(&lobby(bl1()));
     let _ = world.apply(&connect(1, "alice"));
 
     // Start in practice on BL1.
-    let practice = LobbyConfig::untimed(bl1()).laps(RaceLaps::Practice);
+    let practice = DirectorConfig::untimed(bl1()).laps(RaceLaps::Practice);
     let out = director.apply(practice, &world, now);
     assert!(commands(&out).contains(&"/laps 0".to_owned()));
     assert_eq!(
         out.events,
-        [LobbyEvent::Ready(Ready {
+        [DirectorEvent::Ready(Ready {
             next: NextStage::Race
         })]
     );
@@ -451,10 +456,10 @@ fn apply_restarts_in_place_when_track_layout_and_vehicles_match() {
         ..Default::default()
     };
     let out = feed(&mut world, &mut director, rst_practice.into(), now);
-    assert_eq!(out.events, [LobbyEvent::RaceStarted(RaceStarted)]);
+    assert_eq!(out.events, [DirectorEvent::RaceStarted(RaceStarted)]);
 
     // Apply a 3-lap race with must_pit on the same track/layout/vehicles -> restarts in place.
-    let race = LobbyConfig::untimed(bl1())
+    let race = DirectorConfig::untimed(bl1())
         .laps(RaceLaps::Laps(3))
         .must_pit(true);
     let out = director.apply(race, &world, now);
@@ -478,25 +483,25 @@ fn apply_restarts_in_place_when_track_layout_and_vehicles_match() {
         ..Default::default()
     };
     let out = feed(&mut world, &mut director, rst_race.into(), now);
-    assert_eq!(out.events, [LobbyEvent::RaceStarted(RaceStarted)]);
+    assert_eq!(out.events, [DirectorEvent::RaceStarted(RaceStarted)]);
 
     // Race ends (back to lobby, e.g. vote-to-end) -> RaceEnded then Ready.
     let out = feed(&mut world, &mut director, lobby(bl1()), now);
     assert_eq!(
         out.events,
         [
-            LobbyEvent::RaceEnded(RaceEnded {
+            DirectorEvent::RaceEnded(RaceEnded {
                 round: 1,
                 total: None,
             }),
-            LobbyEvent::Ready(Ready {
+            DirectorEvent::Ready(Ready {
                 next: NextStage::Race
             }),
         ]
     );
     assert_eq!(
         director.status().phase,
-        LobbyPhase::Ready {
+        DirectorPhase::Ready {
             next: NextStage::Race
         }
     );
@@ -505,12 +510,12 @@ fn apply_restarts_in_place_when_track_layout_and_vehicles_match() {
 #[test]
 fn apply_returns_to_lobby_when_vehicles_or_objects_layout_change() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let now = Instant::now();
     let _ = world.apply(&lobby(bl1()));
     let _ = world.apply(&connect(1, "alice"));
 
-    let _ = director.apply(LobbyConfig::untimed(bl1()), &world, now);
+    let _ = director.apply(DirectorConfig::untimed(bl1()), &world, now);
     let _ = feed(
         &mut world,
         &mut director,
@@ -525,18 +530,19 @@ fn apply_returns_to_lobby_when_vehicles_or_objects_layout_change() {
 
     // Changing allowed vehicles requires returning to the lobby (/end).
     let out = director.apply(
-        LobbyConfig::untimed(bl1()).vehicles([Vehicle::Uf1]),
+        DirectorConfig::untimed(bl1()).vehicles([Vehicle::Uf1]),
         &world,
         now,
     );
     assert_eq!(commands(&out), ["/end"]);
     assert!(out.events.is_empty());
+    assert_eq!(director.status().phase, DirectorPhase::SettingUp);
 }
 
 #[test]
 fn takeover_and_apply_interrupt_do_not_emit_race_ended() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let now = Instant::now();
     let _ = world.apply(&connect(1, "alice"));
     let _ = world.apply(
@@ -549,28 +555,26 @@ fn takeover_and_apply_interrupt_do_not_emit_race_ended() {
     );
 
     // Applying a config while an unmanaged session is running ends it.
-    let out = director.apply(LobbyConfig::untimed(fe1x()), &world, now);
+    let out = director.apply(DirectorConfig::untimed(fe1x()), &world, now);
     assert_eq!(commands(&out), ["/end"]);
     assert!(out.events.is_empty());
+    assert_eq!(director.status().phase, DirectorPhase::SettingUp);
 
-    // SessionEnded from the takeover does not emit RaceEnded.
-    let out = feed(
-        &mut world,
-        &mut director,
-        Tiny {
-            subt: TinyType::Ren,
-            ..Default::default()
-        }
-        .into(),
+    // SessionEnded from the takeover does not emit RaceEnded, and phase stays
+    // SettingUp until LobbyEntered reconciles the lobby.
+    let out = director.on_world(
+        &crate::world::WorldEvent::SessionEnded(crate::world::event::SessionEnded),
+        &world,
         now,
     );
     assert!(out.events.is_empty());
+    assert_eq!(director.status().phase, DirectorPhase::SettingUp);
 
     // LobbyEntered configures the server.
     let out = feed(&mut world, &mut director, lobby(fe1x()), now);
     assert_eq!(
         out.events,
-        [LobbyEvent::Ready(Ready {
+        [DirectorEvent::Ready(Ready {
             next: NextStage::Race
         })]
     );
@@ -579,11 +583,11 @@ fn takeover_and_apply_interrupt_do_not_emit_race_ended() {
 #[test]
 fn restart_and_end_commands_drive_active_race() {
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let now = Instant::now();
     let _ = world.apply(&lobby(bl1()));
     let _ = world.apply(&connect(1, "alice"));
-    let _ = director.apply(LobbyConfig::untimed(bl1()), &world, now);
+    let _ = director.apply(DirectorConfig::untimed(bl1()), &world, now);
     let _ = feed(
         &mut world,
         &mut director,
@@ -614,11 +618,11 @@ fn restart_and_end_commands_drive_active_race() {
     assert_eq!(
         out.events,
         [
-            LobbyEvent::RaceEnded(RaceEnded {
+            DirectorEvent::RaceEnded(RaceEnded {
                 round: 1,
                 total: None,
             }),
-            LobbyEvent::RaceStarted(RaceStarted),
+            DirectorEvent::RaceStarted(RaceStarted),
         ]
     );
 
@@ -629,7 +633,7 @@ fn restart_and_end_commands_drive_active_race() {
 #[test]
 fn restrictions_and_mod_handicaps_are_applied() {
     let mod_car = Vehicle::Mod(0x1D_FF72);
-    let config = LobbyConfig::untimed(bl1())
+    let config = DirectorConfig::untimed(bl1())
         .vehicle(
             AllowedVehicle::new(Vehicle::Xfr)
                 .mass(50)
@@ -638,7 +642,7 @@ fn restrictions_and_mod_handicaps_are_applied() {
         .vehicle(AllowedVehicle::new(mod_car).handicap(Handicap::new(250, 60)));
 
     let mut world = World::new();
-    let mut director = Lobby::new();
+    let mut director = Director::new();
     let now = Instant::now();
     let _ = world.apply(&lobby(bl1()));
 
@@ -698,7 +702,7 @@ fn restrictions_and_mod_handicaps_are_applied() {
     assert_eq!(plh.hcaps[0].h_tres, 50);
 
     // Default empty vehicle list allows all cars and clears handicaps.
-    let out = director.apply(LobbyConfig::untimed(bl1()), &world, now);
+    let out = director.apply(DirectorConfig::untimed(bl1()), &world, now);
     let plc = out
         .packets
         .iter()
@@ -713,12 +717,12 @@ fn restrictions_and_mod_handicaps_are_applied() {
 #[test]
 fn practice_to_qualifying_to_race_with_grace_and_advance() {
     let mut world = World::new();
-    let mut lobby_ctrl = Lobby::new();
+    let mut lobby_ctrl = Director::new();
     let t0 = Instant::now();
     let _ = world.apply(&lobby(bl1()));
     let _ = world.apply(&connect(1, "alice"));
 
-    let config = LobbyConfig::untimed(bl1())
+    let config = DirectorConfig::untimed(bl1())
         .laps(RaceLaps::Laps(3))
         .practice(Duration::from_secs(30))
         .qual_mins(5)
@@ -730,7 +734,7 @@ fn practice_to_qualifying_to_race_with_grace_and_advance() {
     assert!(commands(&out).contains(&"/qual 0".to_owned()));
     assert_eq!(
         out.events,
-        [LobbyEvent::Ready(Ready {
+        [DirectorEvent::Ready(Ready {
             next: NextStage::Practice
         })]
     );
@@ -749,7 +753,7 @@ fn practice_to_qualifying_to_race_with_grace_and_advance() {
     );
     assert_eq!(
         out.events,
-        [LobbyEvent::PracticeStarted(PracticeStarted {
+        [DirectorEvent::PracticeStarted(PracticeStarted {
             duration: Duration::from_secs(30),
             ends_at: t0 + Duration::from_secs(30),
         })]
@@ -762,7 +766,7 @@ fn practice_to_qualifying_to_race_with_grace_and_advance() {
     // Practice timer elapses -> PracticeEnded + /qual 5 + /qualify.
     let t1 = t0 + Duration::from_secs(30);
     let out = lobby_ctrl.tick(&world, t1);
-    assert_eq!(out.events, [LobbyEvent::PracticeEnded(PracticeEnded)]);
+    assert_eq!(out.events, [DirectorEvent::PracticeEnded(PracticeEnded)]);
     assert!(commands(&out).contains(&"/qual 5".to_owned()));
     assert!(commands(&out).contains(&"/qualify".to_owned()));
 
@@ -781,7 +785,7 @@ fn practice_to_qualifying_to_race_with_grace_and_advance() {
     );
     assert_eq!(
         out.events,
-        [LobbyEvent::QualifyingStarted(QualifyingStarted {
+        [DirectorEvent::QualifyingStarted(QualifyingStarted {
             duration: Duration::from_secs(300),
             ends_at: t1 + Duration::from_secs(300),
         })]
@@ -789,7 +793,10 @@ fn practice_to_qualifying_to_race_with_grace_and_advance() {
 
     // Advance skips qualifying -> QualifyingEnded + /qual 0 + /restart.
     let out = lobby_ctrl.advance();
-    assert_eq!(out.events, [LobbyEvent::QualifyingEnded(QualifyingEnded)]);
+    assert_eq!(
+        out.events,
+        [DirectorEvent::QualifyingEnded(QualifyingEnded)]
+    );
     assert!(commands(&out).contains(&"/qual 0".to_owned()));
     assert!(commands(&out).contains(&"/restart".to_owned()));
 
@@ -806,7 +813,7 @@ fn practice_to_qualifying_to_race_with_grace_and_advance() {
         .into(),
         t1,
     );
-    assert_eq!(out.events, [LobbyEvent::RaceStarted(RaceStarted)]);
+    assert_eq!(out.events, [DirectorEvent::RaceStarted(RaceStarted)]);
 
     // Only driver joins and finishes -> GraceShortened to 10s settle.
     let _ = feed(
@@ -833,7 +840,7 @@ fn practice_to_qualifying_to_race_with_grace_and_advance() {
     );
     assert_eq!(
         out.events,
-        [LobbyEvent::GraceShortened(GraceShortened {
+        [DirectorEvent::GraceShortened(GraceShortened {
             until: t1 + Duration::from_secs(10),
         })]
     );
@@ -863,11 +870,11 @@ fn practice_to_qualifying_to_race_with_grace_and_advance() {
     assert_eq!(
         out.events,
         [
-            LobbyEvent::RaceEnded(RaceEnded {
+            DirectorEvent::RaceEnded(RaceEnded {
                 round: 1,
                 total: Some(2),
             }),
-            LobbyEvent::RaceStarted(RaceStarted),
+            DirectorEvent::RaceStarted(RaceStarted),
         ]
     );
     assert_eq!(lobby_ctrl.status().rounds, Some((1, 2)));
@@ -880,6 +887,6 @@ fn practice_to_qualifying_to_race_with_grace_and_advance() {
     let out = feed(&mut world, &mut lobby_ctrl, lobby(bl1()), t2);
     assert!(matches!(
         out.events.as_slice(),
-        [LobbyEvent::RaceEnded(end), LobbyEvent::Ready(_)] if end.is_final()
+        [DirectorEvent::RaceEnded(end), DirectorEvent::Ready(_)] if end.is_final()
     ));
 }

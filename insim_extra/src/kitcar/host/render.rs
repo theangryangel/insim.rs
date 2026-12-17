@@ -29,7 +29,7 @@ impl Loop {
         // What components reported as they mounted, for their services.
         let mut raised = Vec::new();
         {
-            let cx = context(&self.world, &self.lobby, now);
+            let cx = context(&self.world, &self.director, now);
             for (index, running) in self.services.iter_mut().enumerate() {
                 let (drawn, effects) = running.service.render(&cx, &mut self.pools);
                 packets.extend(drawn);
@@ -42,7 +42,7 @@ impl Loop {
         for (index, effects) in raised {
             self.apply(index, effects, now).await;
         }
-        self.drive_lobby(now).await;
+        self.drive_director(now).await;
     }
 
     pub(super) async fn send_all(&mut self, packets: Vec<Packet>) {
