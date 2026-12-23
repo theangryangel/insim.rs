@@ -9,7 +9,7 @@ use insim::{
     identifiers::{ConnectionId, RequestId},
     insim::{
         Axm, Hcp, Mal, Mso, MsoUserType, Mst, PlayerHandicap, PlayerHandicapFlags, Plc,
-        PlcAllowedCarsSet, Plh, PmoAction, PmoFlags, Tiny, TinyType,
+        PlcAllowedCarsSet, Plh, PmoAction, PmoFlags, SmallType, Tiny, TinyType,
     },
 };
 
@@ -679,18 +679,27 @@ fn car_restrictions(vehicles: &[AllowedVehicle], ucid: ConnectionId) -> Plc {
 }
 
 /// Restrict everyone to `vehicles` (and apply standard-car handicaps), or allow
-/// everything with no handicaps if empty. Standard cars go in a `Plc` to every
-/// connection and their handicaps in `Hcp`; mods go in a server-wide `Mal` (mod
-/// handicaps are applied per player via `Plh` on join). An empty `Mal` allows
-/// any mod, so a list of only standard cars turns mods off with `/allowmods no`
-/// instead. Every `Mal` goes with `/unapproved yes`: the list is the authority,
-/// whether or not LFS has approved the mods on it.
+/// everything with no handicaps if empty. Standard cars go in a host-wide
+/// `SmallType::Alc` (so `/cars` matches and isn't left narrower by `setup.cfg`)
+/// plus a `Plc` to every connection, and their handicaps in `Hcp`; mods go in a
+/// server-wide `Mal` (mod handicaps are applied per player via `Plh` on join).
+/// An empty `Mal` allows any mod, so a list of only standard cars turns mods
+/// off with `/allowmods no` instead. Every `Mal` goes with `/unapproved yes`:
+/// the list is the authority, whether or not LFS has approved the mods on it.
 fn restrict_everyone(vehicles: &[AllowedVehicle]) -> Vec<Packet> {
     let plc = car_restrictions(vehicles, ConnectionId::ALL);
+    // XXX: In LFS, `IS_PLC` only selects a subset of the host's `/cars`
+    // (`SMALL_ALC`) mask (while `IS_MAL` ignores `/cars`). If `setup.cfg` or
+    // an earlier `/cars=...` command restricted `/cars`, `Plc` alone cannot
+    // re-enable standard cars, leaving players with only mods in the garage.
+    // Sending `SmallType::Alc` alongside `Plc` overrides any narrower `/cars`
+    // mask and keeps `/cars` accurate in the LFS server list.
+    let alc: Packet = SmallType::Alc(plc.cars.clone()).into();
     if vehicles.is_empty() {
         return vec![
             commands::allow_mods(true).into(),
             commands::unapproved_mods(true).into(),
+            alc,
             plc.into(),
             Mal::default().into(),
             Hcp::default().into(),
@@ -713,11 +722,17 @@ fn restrict_everyone(vehicles: &[AllowedVehicle]) -> Vec<Packet> {
         }
     }
     if mods.is_empty() {
-        vec![commands::allow_mods(false).into(), plc.into(), hcp.into()]
+        vec![
+            commands::allow_mods(false).into(),
+            alc,
+            plc.into(),
+            hcp.into(),
+        ]
     } else {
         vec![
             commands::allow_mods(true).into(),
             commands::unapproved_mods(true).into(),
+            alc,
             plc.into(),
             mods.into(),
             hcp.into(),
