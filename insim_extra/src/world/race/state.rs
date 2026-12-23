@@ -57,12 +57,17 @@ impl RaceState {
     }
 
     /// A disconnected entrant (in `entrants`, not `live`) whose last
-    /// [`DriverRecord`] has this `uname`.
+    /// [`DriverRecord`] has this `uname` (ASCII case-insensitive).
     fn find_disconnected_by_uname(&self, uname: &str) -> Option<EntrantId> {
         self.entrants
             .iter()
             .filter(|(id, _)| !self.live.values().any(|live_id| live_id == *id))
-            .find(|(_, e)| e.drivers.last().and_then(|d| d.uname.as_deref()) == Some(uname))
+            .find(|(_, e)| {
+                e.drivers
+                    .last()
+                    .and_then(|d| d.uname.as_deref())
+                    .is_some_and(|u| u.eq_ignore_ascii_case(uname))
+            })
             .map(|(id, _)| *id)
     }
 
@@ -233,8 +238,7 @@ impl World {
             let pname =
                 pname_for(&self.connections, info.ucid).unwrap_or_else(|| info.pname.clone());
             let entrant = self.race.entrants.get_mut(&prior_id).unwrap();
-            let pre_offset = entrant.laps_done;
-            entrant.lap_offset = entrant.lap_offset.wrapping_add(entrant.laps_done);
+            entrant.lap_offset = entrant.laps_done;
             entrant.current_splits.clear();
             entrant.pending_pit = None;
             entrant.plid = info.plid;
@@ -243,7 +247,7 @@ impl World {
                 ucid: info.ucid,
                 pname,
                 uname,
-                from_lap: pre_offset,
+                from_lap: entrant.laps_done,
             });
             let _ = self.race.live.insert(info.plid, prior_id);
             return vec![RaceEvent::EntrantRejoined {
