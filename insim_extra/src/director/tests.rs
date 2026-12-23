@@ -10,7 +10,7 @@ use insim::{
     identifiers::{ConnectionId, PlayerId},
     insim::{
         Axi, Axm, Fin, Mso, MsoUserType, Mst, Ncn, Npl, Plc, PlcAllowedCarsSet, PmoFlags,
-        RaceInProgress, RaceLaps, Rst, Sta, Tiny, TinyType,
+        RaceInProgress, RaceLaps, Rst, Small, SmallType, Sta, Tiny, TinyType,
     },
 };
 
@@ -647,6 +647,25 @@ fn restrictions_and_mod_handicaps_are_applied() {
     let _ = world.apply(&lobby(bl1()));
 
     let out = director.apply(config, &world, now);
+    let alc_pos = out.packets.iter().position(|p| {
+        matches!(
+            p,
+            Packet::Small(Small {
+                subt: SmallType::Alc(_),
+                ..
+            })
+        )
+    });
+    let plc_pos = out.packets.iter().position(|p| matches!(p, Packet::Plc(_)));
+    assert!(alc_pos < plc_pos, "SmallType::Alc should precede Plc");
+
+    let alc = out.packets.iter().find_map(|p| match p {
+        Packet::Small(Small {
+            subt: SmallType::Alc(cars),
+            ..
+        }) => Some(cars),
+        _ => None,
+    });
     let plc = out.packets.iter().find_map(|p| match p {
         Packet::Plc(plc) => Some(plc),
         _ => None,
@@ -660,6 +679,7 @@ fn restrictions_and_mod_handicaps_are_applied() {
         _ => None,
     });
 
+    assert_eq!(alc.unwrap(), &plc.unwrap().cars);
     assert!(plc.unwrap().cars.contains(&Vehicle::Xfr));
     assert!(!plc.unwrap().cars.contains(&Vehicle::Uf1));
     assert!(mal.unwrap().contains(&mod_car));
@@ -701,8 +721,24 @@ fn restrictions_and_mod_handicaps_are_applied() {
     assert_eq!(plh.hcaps[0].h_mass, 200);
     assert_eq!(plh.hcaps[0].h_tres, 50);
 
-    // Default empty vehicle list allows all cars and clears handicaps.
-    let out = director.apply(DirectorConfig::untimed(bl1()), &world, now);
+    // Standard-only vehicle list disables mods and sets both Alc and Plc.
+    let out = director.apply(
+        DirectorConfig::untimed(bl1()).vehicles([Vehicle::Uf1]),
+        &world,
+        now,
+    );
+    assert!(commands(&out).contains(&"/allowmods no".to_owned()));
+    let alc = out
+        .packets
+        .iter()
+        .find_map(|p| match p {
+            Packet::Small(Small {
+                subt: SmallType::Alc(cars),
+                ..
+            }) => Some(cars),
+            _ => None,
+        })
+        .expect("SmallType::Alc sent for standard-only vehicle list");
     let plc = out
         .packets
         .iter()
@@ -711,6 +747,32 @@ fn restrictions_and_mod_handicaps_are_applied() {
             _ => None,
         })
         .unwrap();
+    assert_eq!(alc, &plc.cars);
+    assert!(alc.contains(&Vehicle::Uf1));
+    assert!(!alc.contains(&Vehicle::Xfr));
+
+    // Default empty vehicle list allows all cars in both Alc and Plc and clears handicaps.
+    let out = director.apply(DirectorConfig::untimed(bl1()), &world, now);
+    let alc = out
+        .packets
+        .iter()
+        .find_map(|p| match p {
+            Packet::Small(Small {
+                subt: SmallType::Alc(cars),
+                ..
+            }) => Some(cars),
+            _ => None,
+        })
+        .expect("SmallType::Alc sent for empty vehicle list");
+    let plc = out
+        .packets
+        .iter()
+        .find_map(|p| match p {
+            Packet::Plc(plc) => Some(plc),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(*alc, PlcAllowedCarsSet::all());
     assert_eq!(plc.cars, PlcAllowedCarsSet::all());
 }
 
