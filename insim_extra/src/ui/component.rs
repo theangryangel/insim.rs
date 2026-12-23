@@ -424,14 +424,46 @@ impl<M> Ui<'_, M> {
     /// }
     /// ```
     pub fn countdown(&mut self, deadline: Instant) -> u64 {
+        let left = self.countdown_every(deadline, Duration::from_secs(1));
+        left.as_secs() + u64::from(left.subsec_nanos() > 0)
+    }
+
+    /// Time left until `deadline`, and a redraw for the next `step` boundary.
+    /// Zero once it has passed, with no redraw scheduled.
+    ///
+    /// Use this instead of [`countdown`](Self::countdown) when displaying
+    /// coarser units (such as hours and minutes) to avoid redrawing every
+    /// second. If `step` is zero or larger than the remaining time, the redraw
+    /// is scheduled for `deadline`.
+    ///
+    /// ```ignore
+    /// if let Some(at) = self.race_ends_at {
+    ///     let left = ui.countdown_every(at, Duration::from_secs(60));
+    ///     let mins = left.as_secs().div_ceil(60);
+    ///     ui::text(format!("{}h {:02}m left", mins / 60, mins % 60), style)
+    /// }
+    /// ```
+    pub fn countdown_every(&mut self, deadline: Instant, step: Duration) -> Duration {
         let left = deadline.saturating_duration_since(self.now);
         if left.is_zero() {
-            return 0;
+            return Duration::ZERO;
         }
-        let secs = left.as_secs() + u64::from(left.subsec_nanos() > 0);
-        // The number drops when `secs - 1` whole seconds are left.
-        self.redraw_at(deadline - Duration::from_secs(secs - 1));
-        secs
+        let step_nanos = step.as_nanos();
+        if step_nanos == 0 {
+            self.redraw_at(deadline);
+            return left;
+        }
+        let rem_nanos = left.as_nanos() % step_nanos;
+        let wait = if rem_nanos == 0 {
+            step
+        } else {
+            Duration::new(
+                (rem_nanos / 1_000_000_000) as u64,
+                (rem_nanos % 1_000_000_000) as u32,
+            )
+        };
+        self.redraw_at(self.now + wait);
+        left
     }
 
     /// Place a component with no props. It is created the first time this line
@@ -1118,5 +1150,68 @@ mod tests {
             None
         });
         assert_eq!(screen.redraw_at(), Some(now + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn stepped_countdowns_schedule_redraw_on_step_boundaries() {
+        let mut pool = ClickIdPool::new();
+        let mut screen = Screen::<()>::new(ConnectionId(1));
+        let now = Instant::now();
+        let minute = Duration::from_secs(60);
+
+        // Mid-step (2m 30s left, 1m step): redraws in 30s at the 2m boundary.
+        let deadline = now + Duration::from_secs(150);
+        let mut left = None;
+        let _ = screen.render(&mut pool, now, |ui| {
+            left = Some(ui.countdown_every(deadline, minute));
+            None
+        });
+        assert_eq!(left, Some(Duration::from_secs(150)));
+        assert_eq!(screen.redraw_at(), Some(now + Duration::from_secs(30)));
+
+        // Exactly on a step boundary (2m 00s left): redraws a full step later.
+        let at_2m = now + Duration::from_secs(30);
+        let _ = screen.render(&mut pool, at_2m, |ui| {
+            left = Some(ui.countdown_every(deadline, minute));
+            None
+        });
+        assert_eq!(left, Some(Duration::from_secs(120)));
+        assert_eq!(screen.redraw_at(), Some(at_2m + minute));
+
+        // Remaining time shorter than step (25s left): redraws at deadline.
+        let at_25s = deadline - Duration::from_secs(25);
+        let _ = screen.render(&mut pool, at_25s, |ui| {
+            left = Some(ui.countdown_every(deadline, minute));
+            None
+        });
+        assert_eq!(left, Some(Duration::from_secs(25)));
+        assert_eq!(screen.redraw_at(), Some(deadline));
+
+        // Zero step does not panic and schedules redraw at deadline.
+        let _ = screen.render(&mut pool, now, |ui| {
+            left = Some(ui.countdown_every(deadline, Duration::ZERO));
+            None
+        });
+        assert_eq!(left, Some(Duration::from_secs(150)));
+        assert_eq!(screen.redraw_at(), Some(deadline));
+
+        // At or past deadline: returns zero and schedules no redraw.
+        for expired in [deadline, deadline + Duration::from_secs(10)] {
+            let _ = screen.render(&mut pool, expired, |ui| {
+                left = Some(ui.countdown_every(deadline, minute));
+                None
+            });
+            assert_eq!(left, Some(Duration::ZERO));
+            assert_eq!(screen.redraw_at(), None);
+        }
+
+        // Sub-second step works on sub-second boundaries.
+        let sub_deadline = now + Duration::from_millis(600);
+        let _ = screen.render(&mut pool, now, |ui| {
+            left = Some(ui.countdown_every(sub_deadline, Duration::from_millis(250)));
+            None
+        });
+        assert_eq!(left, Some(Duration::from_millis(600)));
+        assert_eq!(screen.redraw_at(), Some(now + Duration::from_millis(100)));
     }
 }

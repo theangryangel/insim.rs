@@ -499,6 +499,84 @@ fn rejoin_resumes_same_entrant_with_lap_offset() {
 }
 
 #[test]
+fn rejoin_matches_uname_ascii_case_insensitively() {
+    let mut world = World::with_rejoin();
+    apply(&mut world, ncn(1, "Alice", "Alice"));
+    apply(&mut world, rst_race(20));
+    let joined = race_events(&mut world, npl(1, 1, "Alice"));
+    let original_id = match joined.as_slice() {
+        [RaceEvent::EntrantJoined { id, .. }] => *id,
+        other => panic!("expected EntrantJoined: {other:?}"),
+    };
+    apply(&mut world, cnl(1));
+    apply(&mut world, ncn(2, "aLiCe", "Alice"));
+    let rejoined = race_events(&mut world, npl(2, 2, "Alice"));
+    match rejoined.as_slice() {
+        [
+            RaceEvent::EntrantRejoined {
+                id,
+                plid: PlayerId(2),
+            },
+        ] => assert_eq!(*id, original_id),
+        other => panic!("expected EntrantRejoined: {other:?}"),
+    }
+}
+
+#[test]
+fn multiple_rejoins_do_not_double_count_lap_offset() {
+    let mut world = World::with_rejoin();
+    apply(&mut world, ncn(1, "alice", "Alice"));
+    apply(&mut world, rst_race(50));
+    let joined = race_events(&mut world, npl(1, 1, "Alice"));
+    let original_id = match joined.as_slice() {
+        [RaceEvent::EntrantJoined { id, .. }] => *id,
+        other => panic!("expected EntrantJoined: {other:?}"),
+    };
+
+    // Stint 1: 10 laps -> laps_done = 10, lap_offset = 0.
+    apply(&mut world, lap(1, 10, 90_000));
+    assert_eq!(world.entrant_by_plid(PlayerId(1)).unwrap().laps_done, 10);
+    assert_eq!(world.entrant_by_plid(PlayerId(1)).unwrap().lap_offset, 0);
+
+    // 1st rejoin -> lap_offset = 10; do 5 laps -> laps_done = 15.
+    apply(&mut world, cnl(1));
+    apply(&mut world, ncn(2, "alice", "Alice"));
+    apply(&mut world, npl(2, 2, "Alice"));
+    let e = world.entrant_by_plid(PlayerId(2)).unwrap();
+    assert_eq!(e.id, original_id);
+    assert_eq!(e.lap_offset, 10);
+    assert_eq!(e.laps_done, 10);
+
+    apply(&mut world, lap(2, 5, 89_000));
+    let e = world.entrant_by_plid(PlayerId(2)).unwrap();
+    assert_eq!(e.laps_done, 15);
+    assert_eq!(e.laps.last().unwrap().lap, 15);
+
+    // 2nd rejoin -> lap_offset = 15 (not 10 + 15 = 25).
+    apply(&mut world, cnl(2));
+    apply(&mut world, ncn(3, "alice", "Alice"));
+    apply(&mut world, npl(3, 3, "Alice"));
+    let e = world.entrant_by_plid(PlayerId(3)).unwrap();
+    assert_eq!(e.id, original_id);
+    assert_eq!(e.lap_offset, 15);
+    assert_eq!(e.laps_done, 15);
+
+    // 3rd rejoin with 0 new laps -> lap_offset stays 15.
+    apply(&mut world, pll(3));
+    apply(&mut world, npl(4, 3, "Alice"));
+    let e = world.entrant_by_plid(PlayerId(4)).unwrap();
+    assert_eq!(e.id, original_id);
+    assert_eq!(e.lap_offset, 15);
+    assert_eq!(e.laps_done, 15);
+
+    // Next lap after 3rd rejoin (LFS counter = 1) lands at effective lap 16.
+    apply(&mut world, lap(4, 1, 88_000));
+    let e = world.entrant_by_plid(PlayerId(4)).unwrap();
+    assert_eq!(e.laps_done, 16);
+    assert_eq!(e.laps.last().unwrap().lap, 16);
+}
+
+#[test]
 fn rejoin_with_no_match_creates_fresh_entrant() {
     let mut world = World::with_rejoin();
     apply(&mut world, rst_race(20));
