@@ -77,15 +77,27 @@ macro_rules! define_tracks {
 
             /// All track variants in declaration order.
             pub const ALL: &'static [Self] = &[$(Self::$variant),*];
+
+            /// Fixed wire length of a track code in InSim packets.
+            const WIRE_LEN: usize = 6;
         }
 
         impl FromStr for Track {
             type Err = TrackUnknownError;
             fn from_str(s: &str) -> Result<Self, Self::Err> {
-                match s {
-                    $($code => Ok(Self::$variant)),*,
-                    _ => Err(TrackUnknownError(s.to_string())),
+                let bytes = s.as_bytes();
+                if bytes.len() <= Self::WIRE_LEN {
+                    let mut upper = [0u8; Self::WIRE_LEN];
+                    upper[..bytes.len()].copy_from_slice(bytes);
+                    upper[..bytes.len()].make_ascii_uppercase();
+                    if let Ok(upper_str) = std::str::from_utf8(&upper[..bytes.len()]) {
+                        match upper_str {
+                            $($code => return Ok(Self::$variant),)*
+                            _ => {}
+                        }
+                    }
                 }
+                Err(TrackUnknownError(s.to_string()))
             }
         }
     };
@@ -182,25 +194,25 @@ define_tracks!(
     Ky3x,  "KY3X",  "Kyoto GP Long X",                 S2,   None,
     Ky3y,  "KY3Y",  "Kyoto GP Long Y",                 S2,   None,
     Ky4,   "KY4",   "Kyoto Endurance",                 S2,   Some(6.2),
-    Ky4r,  "KY4R",  "Kyoto Endurance",                 S2,   Some(6.2),
-    Ky4x,  "KY4X",  "Kyoto Endurance",                 S2,   None,
-    Ky4y,  "KY4Y",  "Kyoto Endurance",                 S2,   None,
-    Ky5,   "Ky5",   "Kyoto North",                     S2,   Some(1.9),
-    Ky5r,  "KY5R",  "Kyoto North",                     S2,   Some(1.9),
-    Ky5x,  "KY5X",  "Kyoto North",                     S2,   None,
-    Ky5y,  "KY5Y",  "Kyoto North",                     S2,   None,
-    Ky6,   "Ky6",   "Kyoto Oval Chicanes",             S2,   Some(1.9),
-    Ky6r,  "KY6R",  "Kyoto Oval Chicanes",             S2,   Some(1.9),
-    Ky6x,  "KY6X",  "Kyoto Oval Chicanes",             S2,   None,
-    Ky6y,  "KY6Y",  "Kyoto Oval Chicanes",             S2,   None,
-    Ky7,   "Ky7",   "Kyoto Sportscar",                 S2,   Some(4.8),
-    Ky7r,  "KY7R",  "Kyoto Sportscar",                 S2,   Some(4.8),
-    Ky7x,  "KY7X",  "Kyoto Sportscar",                 S2,   None,
-    Ky7y,  "KY7Y",  "Kyoto Sportscar",                 S2,   None,
-    Ky8,   "Ky8",   "Kyoto Kart Indy",                 S2,   Some(1.3),
-    Ky8r,  "KY8R",  "Kyoto Kart Indy",                 S2,   Some(1.3),
-    Ky8x,  "KY8X",  "Kyoto Kart Indy",                 S2,   None,
-    Ky8y,  "KY8Y",  "Kyoto Kart Indy",                 S2,   None,
+    Ky4r,  "KY4R",  "Kyoto Endurance R",               S2,   Some(6.2),
+    Ky4x,  "KY4X",  "Kyoto Endurance X",               S2,   None,
+    Ky4y,  "KY4Y",  "Kyoto Endurance Y",               S2,   None,
+    Ky5,   "KY5",   "Kyoto North",                     S2,   Some(1.9),
+    Ky5r,  "KY5R",  "Kyoto North R",                   S2,   Some(1.9),
+    Ky5x,  "KY5X",  "Kyoto North X",                   S2,   None,
+    Ky5y,  "KY5Y",  "Kyoto North Y",                   S2,   None,
+    Ky6,   "KY6",   "Kyoto Oval Chicanes",             S2,   Some(1.9),
+    Ky6r,  "KY6R",  "Kyoto Oval Chicanes R",           S2,   Some(1.9),
+    Ky6x,  "KY6X",  "Kyoto Oval Chicanes X",           S2,   None,
+    Ky6y,  "KY6Y",  "Kyoto Oval Chicanes Y",           S2,   None,
+    Ky7,   "KY7",   "Kyoto Sportscar",                 S2,   Some(4.8),
+    Ky7r,  "KY7R",  "Kyoto Sportscar R",               S2,   Some(4.8),
+    Ky7x,  "KY7X",  "Kyoto Sportscar X",               S2,   None,
+    Ky7y,  "KY7Y",  "Kyoto Sportscar Y",               S2,   None,
+    Ky8,   "KY8",   "Kyoto Kart Indy",                 S2,   Some(1.3),
+    Ky8r,  "KY8R",  "Kyoto Kart Indy R",               S2,   Some(1.3),
+    Ky8x,  "KY8X",  "Kyoto Kart Indy X",               S2,   None,
+    Ky8y,  "KY8Y",  "Kyoto Kart Indy Y",               S2,   None,
 
     We1,   "WE1",   "Westhill National",               S2,   Some(2.7),
     We1r,  "WE1R",  "Westhill National R",             S2,   Some(2.7),
@@ -297,7 +309,7 @@ define_tracks!(
 
 impl Decode for Track {
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        let raw = ctx.buf.split_to(6);
+        let raw = ctx.buf.split_to(Self::WIRE_LEN);
         let s = std::str::from_utf8(&raw).unwrap_or("").trim_matches('\0');
         s.parse().map_err(|_| {
             crate::DecodeErrorKind::BadMagic {
@@ -313,16 +325,17 @@ impl Encode for Track {
         let s = self.code();
         let bytes = s.as_bytes();
 
-        if bytes.len() > 6 {
+        if bytes.len() > Self::WIRE_LEN {
             return Err(crate::EncodeErrorKind::OutOfRange {
-                min: 6,
-                max: 6,
+                min: Self::WIRE_LEN,
+                max: Self::WIRE_LEN,
                 found: bytes.len(),
             }
             .into());
         }
         ctx.buf.extend_from_slice(bytes);
-        ctx.buf.resize(ctx.buf.len() + (6 - bytes.len()), 0);
+        ctx.buf
+            .resize(ctx.buf.len() + (Self::WIRE_LEN - bytes.len()), 0);
         Ok(())
     }
 }
@@ -388,5 +401,31 @@ mod tests {
         assert!(Track::Bl1y.is_reverse());
         assert!(Track::Bl1y.is_open());
         assert!(Track::So7.is_open());
+    }
+
+    #[test]
+    fn test_all_tracks_uppercase_and_roundtrip() {
+        use bytes::{Bytes, BytesMut};
+
+        for &track in Track::ALL {
+            let code = track.code();
+            assert!(
+                code.bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()),
+                "track code {code:?} for {track:?} must be uppercase ASCII alphanumeric"
+            );
+            assert_eq!(Track::from_str(code).unwrap(), track);
+            assert_eq!(Track::from_str(&code.to_ascii_lowercase()).unwrap(), track);
+
+            let mut encode_buf = BytesMut::new();
+            track
+                .encode(&mut crate::EncodeContext::new(&mut encode_buf))
+                .unwrap();
+            assert_eq!(encode_buf.len(), Track::WIRE_LEN);
+
+            let mut decode_buf = Bytes::from(encode_buf);
+            let decoded = Track::decode(&mut crate::DecodeContext::new(&mut decode_buf)).unwrap();
+            assert_eq!(decoded, track);
+        }
     }
 }
