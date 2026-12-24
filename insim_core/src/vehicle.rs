@@ -50,6 +50,15 @@ macro_rules! define_vehicles {
                 }
             }
 
+            /// Fixed wire length of a vehicle identifier in InSim packets.
+            const WIRE_LEN: usize = 4;
+
+            /// Length of a standard (built-in) vehicle code.
+            const BUILTIN_CODE_LEN: usize = 3;
+
+            /// Length of a hex-encoded mod vehicle identifier.
+            const MOD_HEX_LEN: usize = 6;
+
             /// The shortcode for this vehicle.
             fn code(&self) -> Cow<'static, str> {
                 match self {
@@ -65,14 +74,19 @@ macro_rules! define_vehicles {
 
         impl Decode for Vehicle {
             fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-                let mut bytes = ctx.buf.split_to(4);
+                let mut bytes = ctx.buf.split_to(Self::WIRE_LEN);
                 // conventionally builtins are 3 ascii characters with a \0.
                 // so we can take our string input and use this.
-                let is_builtin = bytes[0..=2].iter().all(|c| c.is_ascii_alphanumeric()) && bytes[3] == 0;
+                let is_builtin = bytes[..Self::BUILTIN_CODE_LEN]
+                    .iter()
+                    .all(|c| c.is_ascii_alphanumeric())
+                    && bytes[Self::BUILTIN_CODE_LEN] == 0;
 
                 match (bytes.as_ref(), is_builtin) {
                     (b"\0\0\0\0", _) => Ok(Vehicle::Unknown),
-                    $((value, true) if &value[..3] == $code.as_bytes() => Ok(Vehicle::$variant),)*
+                    $((value, true) if &value[..Self::BUILTIN_CODE_LEN] == $code.as_bytes() => {
+                        Ok(Vehicle::$variant)
+                    },)*
                     (_, true) => Err(crate::DecodeErrorKind::BadMagic {
                         found: Box::new(bytes),
                     }
@@ -90,7 +104,7 @@ macro_rules! define_vehicles {
                         ::bytes::BufMut::put_u8(ctx.buf, 0);
                     },)*
                     Vehicle::Mod(vehmod) => ctx.encode("vehmod", vehmod)?,
-                    Vehicle::Unknown => ::bytes::BufMut::put_bytes(ctx.buf, 0, 4),
+                    Vehicle::Unknown => ::bytes::BufMut::put_bytes(ctx.buf, 0, Self::WIRE_LEN),
                 };
 
                 Ok(())
@@ -114,18 +128,24 @@ macro_rules! define_vehicles {
             type Err = Infallible;
 
             fn from_str(s: &str) -> Result<Self, Self::Err> {
-                match s {
-                    $($code => Ok(Self::$variant),)*
-                    o => {
-                        if o.len() == 6
-                            && let Ok(i) = u32::from_str_radix(o, 16)
-                        {
-                            Ok(Vehicle::Mod(i))
-                        } else {
-                            Ok(Vehicle::Unknown)
+                let bytes = s.as_bytes();
+                if bytes.len() == Self::BUILTIN_CODE_LEN {
+                    let mut upper = [0u8; Self::BUILTIN_CODE_LEN];
+                    upper.copy_from_slice(bytes);
+                    upper.make_ascii_uppercase();
+                    if let Ok(upper_str) = std::str::from_utf8(&upper) {
+                        match upper_str {
+                            $($code => return Ok(Self::$variant),)*
+                            _ => {}
                         }
-                    },
+                    }
+                } else if bytes.len() == Self::MOD_HEX_LEN
+                    && let Ok(i) = u32::from_str_radix(s, 16)
+                {
+                    return Ok(Vehicle::Mod(i));
                 }
+
+                Ok(Vehicle::Unknown)
             }
         }
     };
@@ -198,6 +218,8 @@ mod tests {
         let v = Vehicle::from_str("XRT").expect("Expected to handle XRT");
         assert_eq!(v, Vehicle::Xrt);
         assert_eq!("XRT", v.to_string());
+        assert_eq!(Vehicle::from_str("xrt").unwrap(), Vehicle::Xrt);
+        assert_eq!(Vehicle::from_str("Xrt").unwrap(), Vehicle::Xrt);
 
         let raw = b"XRT\0";
         let mut decode_buf = Bytes::copy_from_slice(raw);
