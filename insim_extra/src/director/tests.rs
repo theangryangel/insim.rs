@@ -16,8 +16,8 @@ use insim::{
 
 use super::{
     AllowedVehicle, Director, DirectorConfig, DirectorEvent, DirectorOutput, DirectorPhase,
-    GraceShortened, Handicap, Layout, NextStage, PracticeEnded, PracticeStarted, QualifyingEnded,
-    QualifyingStarted, RaceEnded, RaceStarted, Ready, StartOrder,
+    GraceShortened, GraceStarted, Handicap, Layout, NextStage, PracticeEnded, PracticeStarted,
+    QualifyingEnded, QualifyingStarted, RaceEnded, RaceStarted, Ready, StartOrder,
     setup::{
         AUTOLOAD_PROBE_TIMEOUT, LAYOUT_CLEAR_TIMEOUT, LAYOUT_LOAD_TIMEOUT, LAYOUT_PROBE_INTERVAL,
         TRACK_LOAD_TIMEOUT,
@@ -951,4 +951,189 @@ fn practice_to_qualifying_to_race_with_grace_and_advance() {
         out.events.as_slice(),
         [DirectorEvent::RaceEnded(end), DirectorEvent::Ready(_)] if end.is_final()
     ));
+}
+
+#[test]
+fn external_restart_during_grace_advances_round_and_cancels_timer() {
+    let mut world = World::new();
+    let mut director = Director::new();
+    let t0 = Instant::now();
+    let _ = world.apply(&lobby(bl1()));
+    let _ = world.apply(&connect(1, "alice"));
+    let _ = world.apply(&connect(2, "bob"));
+
+    let grace = Duration::from_secs(60);
+    let settle = Duration::from_secs(10);
+    let config = DirectorConfig::untimed(bl1())
+        .laps(RaceLaps::Laps(3))
+        .rounds(2)
+        .auto_end(grace, Some(settle));
+
+    let out = director.apply(config, &world, t0);
+    assert_eq!(
+        out.events,
+        [DirectorEvent::Ready(Ready {
+            next: NextStage::Race
+        })]
+    );
+
+    // Start round 1 of 2.
+    let race_rst = || {
+        Rst {
+            track: bl1(),
+            racelaps: RaceLaps::Laps(3),
+            qualmins: 0,
+            ..Default::default()
+        }
+        .into()
+    };
+    let out = feed(&mut world, &mut director, race_rst(), t0);
+    assert_eq!(out.events, [DirectorEvent::RaceStarted(RaceStarted)]);
+    assert_eq!(
+        director.status().phase,
+        DirectorPhase::Racing { grace_until: None }
+    );
+    assert_eq!(director.status().rounds, Some((0, 2)));
+
+    // Two drivers join; first finisher triggers the post-finish grace period.
+    let _ = feed(
+        &mut world,
+        &mut director,
+        Npl {
+            ucid: ConnectionId(1),
+            plid: PlayerId(1),
+            nump: 1,
+            ..Default::default()
+        }
+        .into(),
+        t0,
+    );
+    let _ = feed(
+        &mut world,
+        &mut director,
+        Npl {
+            ucid: ConnectionId(2),
+            plid: PlayerId(2),
+            nump: 2,
+            ..Default::default()
+        }
+        .into(),
+        t0,
+    );
+    let out = feed(
+        &mut world,
+        &mut director,
+        Fin {
+            plid: PlayerId(1),
+            ..Default::default()
+        }
+        .into(),
+        t0,
+    );
+    let original_deadline = t0 + grace;
+    assert_eq!(
+        out.events,
+        [DirectorEvent::GraceStarted(GraceStarted {
+            until: original_deadline,
+        })]
+    );
+    assert_eq!(
+        director.status().phase,
+        DirectorPhase::Racing {
+            grace_until: Some(original_deadline),
+        }
+    );
+    assert_eq!(director.status().rounds, Some((0, 2)));
+    assert_eq!(director.next_deadline(), Some(original_deadline));
+
+    // Before deadline elapses, players vote to /restart early -> external IS_RST arrives.
+    let t1 = t0 + Duration::from_secs(15);
+    let out = feed(&mut world, &mut director, race_rst(), t1);
+    assert!(out.packets.is_empty());
+    assert_eq!(
+        out.events,
+        [
+            DirectorEvent::RaceEnded(RaceEnded {
+                round: 1,
+                total: Some(2),
+            }),
+            DirectorEvent::RaceStarted(RaceStarted),
+        ]
+    );
+    assert_eq!(director.status().rounds, Some((1, 2)));
+    assert_eq!(
+        director.status().phase,
+        DirectorPhase::Racing { grace_until: None }
+    );
+    assert!(director.next_deadline().is_none());
+
+    // Advancing time past the original deadline must not fire a stale /restart or /end.
+    let out = director.tick(&world, original_deadline + Duration::from_secs(1));
+    assert!(out.is_empty());
+    assert_eq!(
+        director.status().phase,
+        DirectorPhase::Racing { grace_until: None }
+    );
+    assert_eq!(director.status().rounds, Some((1, 2)));
+
+    // Round 2 players join and finish -> triggers final-round /end into the lobby.
+    let t2 = original_deadline + Duration::from_secs(30);
+    let _ = feed(
+        &mut world,
+        &mut director,
+        Npl {
+            ucid: ConnectionId(1),
+            plid: PlayerId(1),
+            nump: 1,
+            ..Default::default()
+        }
+        .into(),
+        t2,
+    );
+    let out = feed(
+        &mut world,
+        &mut director,
+        Fin {
+            plid: PlayerId(1),
+            ..Default::default()
+        }
+        .into(),
+        t2,
+    );
+    let round2_deadline = t2 + settle;
+    assert_eq!(
+        out.events,
+        [DirectorEvent::GraceShortened(GraceShortened {
+            until: round2_deadline,
+        })]
+    );
+    assert_eq!(
+        director.status().phase,
+        DirectorPhase::Racing {
+            grace_until: Some(round2_deadline),
+        }
+    );
+
+    let out = director.tick(&world, round2_deadline);
+    assert_eq!(commands(&out), ["/end"]);
+
+    let out = feed(&mut world, &mut director, lobby(bl1()), round2_deadline);
+    assert_eq!(
+        out.events,
+        [
+            DirectorEvent::RaceEnded(RaceEnded {
+                round: 2,
+                total: Some(2),
+            }),
+            DirectorEvent::Ready(Ready {
+                next: NextStage::Race
+            }),
+        ]
+    );
+    assert_eq!(
+        director.status().phase,
+        DirectorPhase::Ready {
+            next: NextStage::Race
+        }
+    );
 }
