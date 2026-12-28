@@ -74,24 +74,30 @@ macro_rules! define_vehicles {
 
         impl Decode for Vehicle {
             fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-                let mut bytes = ctx.buf.split_to(Self::WIRE_LEN);
+                if ::bytes::Buf::remaining(ctx.buf) < Self::WIRE_LEN {
+                    return Err(crate::DecodeErrorKind::UnexpectedEof.into());
+                }
+                let raw: [u8; Self::WIRE_LEN] = ctx.buf[..Self::WIRE_LEN]
+                    .try_into()
+                    .expect("slice length matches WIRE_LEN");
+                ::bytes::Buf::advance(ctx.buf, Self::WIRE_LEN);
                 // conventionally builtins are 3 ascii characters with a \0.
                 // so we can take our string input and use this.
-                let is_builtin = bytes[..Self::BUILTIN_CODE_LEN]
+                let is_builtin = raw[..Self::BUILTIN_CODE_LEN]
                     .iter()
                     .all(|c| c.is_ascii_alphanumeric())
-                    && bytes[Self::BUILTIN_CODE_LEN] == 0;
+                    && raw[Self::BUILTIN_CODE_LEN] == 0;
 
-                match (bytes.as_ref(), is_builtin) {
+                match (&raw[..], is_builtin) {
                     (b"\0\0\0\0", _) => Ok(Vehicle::Unknown),
                     $((value, true) if &value[..Self::BUILTIN_CODE_LEN] == $code.as_bytes() => {
                         Ok(Vehicle::$variant)
                     },)*
                     (_, true) => Err(crate::DecodeErrorKind::BadMagic {
-                        found: Box::new(bytes),
+                        found: Box::new(raw),
                     }
                     .into()),
-                    (_, false) => Ok(Vehicle::Mod(u32::decode(&mut crate::DecodeContext::new(&mut bytes))?)),
+                    (_, false) => Ok(Vehicle::Mod(u32::from_le_bytes(raw))),
                 }
             }
         }

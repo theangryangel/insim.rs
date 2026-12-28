@@ -246,13 +246,13 @@ mod tests {
     fn test_byte_roundtrip() {
         for raw in [0u16, 123, 40000, 65535] {
             let h = HeadingU16::from_raw(raw);
-            let bytes = h.to_bytes().unwrap();
-            assert_eq!(HeadingU16::decode_slice(&bytes).unwrap(), h);
+            let mut bytes = h.to_bytes().unwrap();
+            assert_eq!(HeadingU16::decode_bytes(&mut bytes).unwrap(), h);
         }
         for raw in [0u8, 1, 128, 255] {
             let h = ObjectHeading::from_raw(raw);
-            let bytes = h.to_bytes().unwrap();
-            assert_eq!(ObjectHeading::decode_slice(&bytes).unwrap(), h);
+            let mut bytes = h.to_bytes().unwrap();
+            assert_eq!(ObjectHeading::decode_bytes(&mut bytes).unwrap(), h);
         }
     }
 }

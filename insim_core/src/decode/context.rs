@@ -7,19 +7,31 @@ use crate::hex::HexDisplay;
 pub struct DecodeContext<'a> {
     /// The underlying buffer being decoded
     pub buf: &'a mut bytes::Bytes,
+    trace_enabled: bool,
 }
 
 impl<'a> DecodeContext<'a> {
     /// New
+    #[inline]
     pub fn new(buf: &'a mut bytes::Bytes) -> Self {
-        Self { buf }
+        Self {
+            buf,
+            trace_enabled: tracing::enabled!(tracing::Level::TRACE),
+        }
     }
 
-    /// The core execution wrapper. Handles:
-    /// Naming the field in a tracing span.
-    /// Capturing bytes for a tracing dump
-    /// Mapping errors with breadcrumbs
-    fn op<T, F>(&mut self, name: &'static str, is_prim: bool, f: F) -> Result<T, super::DecodeError>
+    #[cold]
+    fn wrap_err(err: super::DecodeError, name: &'static str) -> super::DecodeError {
+        err.nested().context(name)
+    }
+
+    #[cold]
+    fn op_traced<T, F>(
+        &mut self,
+        name: &'static str,
+        is_prim: bool,
+        f: F,
+    ) -> Result<T, super::DecodeError>
     where
         F: FnOnce(&mut Self) -> Result<T, super::DecodeError>,
     {
@@ -32,33 +44,44 @@ impl<'a> DecodeContext<'a> {
         let _entered = span.entered();
 
         // Snapshot the buffer state for the HexDump
-        let start_buf = if tracing::enabled!(tracing::Level::TRACE) {
-            Some(self.buf.clone())
-        } else {
-            None
-        };
+        let start_buf = self.buf.clone();
 
         // Execute the actual decode logic
-        let result = f(self).map_err(|e| e.nested().context(name))?;
+        let result = f(self).map_err(|e| Self::wrap_err(e, name))?;
 
         // Log the consumed bytes
-        if let Some(start) = start_buf {
-            let consumed = start.len() - self.buf.len();
-            if consumed > 0 {
-                let slice = start.slice(..consumed);
-                let display_bytes = HexDisplay(&slice);
-                if is_prim {
-                    tracing::trace!(field = name, bytes = %display_bytes, "read");
-                } else {
-                    tracing::trace!(bytes = %display_bytes);
-                }
+        let consumed = start_buf.len() - self.buf.len();
+        if consumed > 0 {
+            let slice = start_buf.slice(..consumed);
+            let display_bytes = HexDisplay(&slice);
+            if is_prim {
+                tracing::trace!(field = name, bytes = %display_bytes, "read");
+            } else {
+                tracing::trace!(bytes = %display_bytes);
             }
         }
 
         Ok(result)
     }
 
+    /// The core execution wrapper. Handles:
+    /// Naming the field in a tracing span.
+    /// Capturing bytes for a tracing dump
+    /// Mapping errors with breadcrumbs
+    #[inline]
+    fn op<T, F>(&mut self, name: &'static str, is_prim: bool, f: F) -> Result<T, super::DecodeError>
+    where
+        F: FnOnce(&mut Self) -> Result<T, super::DecodeError>,
+    {
+        if self.trace_enabled {
+            return self.op_traced(name, is_prim, f);
+        }
+
+        f(self).map_err(|e| Self::wrap_err(e, name))
+    }
+
     /// Read any type that implements our basic Decode trait
+    #[inline]
     pub fn decode<T: super::Decode>(
         &mut self,
         name: &'static str,
@@ -67,6 +90,7 @@ impl<'a> DecodeContext<'a> {
     }
 
     /// Paddding
+    #[inline]
     pub fn pad(&mut self, name: &'static str, len: usize) -> Result<(), super::DecodeError> {
         self.op(name, true, |reader| {
             if reader.buf.remaining() < len {
@@ -119,12 +143,37 @@ impl<'a> DecodeContext<'a> {
         codepage: crate::string::codepages::Codepage,
     ) -> Result<String, super::DecodeError> {
         self.op(name, true, |reader| {
-            let chunk = reader.buf.split_to(reader.buf.remaining().min(len));
-            Ok(crate::string::codepages::to_lossy_string_with_codepage(
-                crate::string::strip_trailing_nul(&chunk),
+            let take = reader.buf.remaining().min(len);
+            let decoded = crate::string::codepages::to_lossy_string_with_codepage(
+                crate::string::strip_trailing_nul(&reader.buf[..take]),
                 codepage,
             )
-            .to_string())
+            .into_owned();
+            reader.buf.advance(take);
+            Ok(decoded)
+        })
+    }
+
+    /// Decode a string with an explicit initial/reset code page while also translating a wire
+    /// byte offset `split` into the corresponding UTF-8 byte offset in the decoded string.
+    pub fn decode_codepage_with_split(
+        &mut self,
+        name: &'static str,
+        len: usize,
+        split: usize,
+        codepage: crate::string::codepages::Codepage,
+    ) -> Result<(String, usize), super::DecodeError> {
+        self.op(name, true, |reader| {
+            let take = reader.buf.remaining().min(len);
+            let stripped = crate::string::strip_trailing_nul(&reader.buf[..take]);
+            let (decoded, utf8_split) = crate::string::codepages::to_lossy_string_with_split(
+                stripped,
+                split.min(stripped.len()),
+                codepage,
+            );
+            let decoded = decoded.into_owned();
+            reader.buf.advance(take);
+            Ok((decoded, utf8_split))
         })
     }
 
@@ -136,16 +185,20 @@ impl<'a> DecodeContext<'a> {
         len: usize,
     ) -> Result<Option<String>, super::DecodeError> {
         self.op(name, true, |reader| {
-            let chunk = reader.buf.split_to(reader.buf.remaining().min(len));
-            if chunk.iter().all(|&b| b == 0) {
-                return Ok(None);
-            }
-            Ok(Some(
-                crate::string::codepages::to_lossy_string(crate::string::strip_trailing_nul(
-                    &chunk,
-                ))
-                .to_string(),
-            ))
+            let take = reader.buf.remaining().min(len);
+            let chunk = &reader.buf[..take];
+            let decoded = if chunk.iter().all(|&b| b == 0) {
+                None
+            } else {
+                Some(
+                    crate::string::codepages::to_lossy_string(crate::string::strip_trailing_nul(
+                        chunk,
+                    ))
+                    .into_owned(),
+                )
+            };
+            reader.buf.advance(take);
+            Ok(decoded)
         })
     }
 
@@ -159,9 +212,10 @@ impl<'a> DecodeContext<'a> {
             if reader.buf.remaining() < len {
                 return Err(super::DecodeErrorKind::UnexpectedEof.into());
             }
-            let new = reader.buf.copy_to_bytes(len);
-            let bytes = crate::string::strip_trailing_nul(&new);
-            Ok(String::from_utf8_lossy(bytes).into_owned())
+            let bytes = crate::string::strip_trailing_nul(&reader.buf[..len]);
+            let decoded = String::from_utf8_lossy(bytes).into_owned();
+            reader.buf.advance(len);
+            Ok(decoded)
         })
     }
 }

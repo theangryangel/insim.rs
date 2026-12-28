@@ -35,8 +35,12 @@ impl From<u8> for ClickId {
 
 impl Decode for ClickId {
     const PRIMITIVE: bool = true;
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
-        let clickid = ctx.buf.get_u8();
+        let clickid = ctx
+            .buf
+            .try_get_u8()
+            .map_err(|_| insim_core::DecodeErrorKind::UnexpectedEof)?;
         if clickid > Self::MAX {
             Err(insim_core::DecodeErrorKind::OutOfRange {
                 min: 1,
@@ -51,6 +55,8 @@ impl Decode for ClickId {
 }
 
 impl Encode for ClickId {
+    const PRIMITIVE: bool = true;
+    #[inline]
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), insim_core::EncodeError> {
         if self.0 > Self::MAX {
             Err(insim_core::EncodeErrorKind::OutOfRange {

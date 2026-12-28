@@ -1,29 +1,43 @@
 use std::borrow::Cow;
 
+// XXX: Box the inner error so `EncodeError` stays pointer-sized (8 bytes).
+// Without this, `Result<(), EncodeError>` is ~64 bytes on the stack for every
+// primitive field encode on the hot path.
 #[derive(Debug, thiserror::Error)]
 /// Encoding Error
-pub struct EncodeError {
-    /// Optional contextual information
-    pub context: Option<Cow<'static, str>>,
-    /// Kind of error
-    pub kind: EncodeErrorKind,
+pub struct EncodeError(Box<EncodeErrorInner>);
+
+#[derive(Debug)]
+struct EncodeErrorInner {
+    context: Option<Cow<'static, str>>,
+    kind: EncodeErrorKind,
 }
 
 impl EncodeError {
+    /// Return the underlying kind of encode error.
+    pub fn kind(&self) -> &EncodeErrorKind {
+        &self.0.kind
+    }
+
+    /// Return the optional contextual label attached to this error.
+    pub fn context_str(&self) -> Option<&str> {
+        self.0.context.as_deref()
+    }
+
     /// Add context to this error
     pub fn context(mut self, ctx: impl Into<Cow<'static, str>>) -> Self {
-        self.context = Some(ctx.into());
+        self.0.context = Some(ctx.into());
         self
     }
 
     /// Create a nested error quickly
     pub fn nested(self) -> Self {
-        Self {
+        Self(Box::new(EncodeErrorInner {
             context: None,
             kind: EncodeErrorKind::Nested {
                 source: Box::new(self),
             },
-        }
+        }))
     }
 }
 
@@ -33,7 +47,7 @@ impl std::fmt::Display for EncodeError {
         let mut first = true;
 
         while let Some(err) = current {
-            if let Some(ctx) = &err.context {
+            if let Some(ctx) = &err.0.context {
                 if !first {
                     f.write_str(" > ")?;
                 }
@@ -41,7 +55,7 @@ impl std::fmt::Display for EncodeError {
                 first = false;
             }
 
-            match &err.kind {
+            match &err.0.kind {
                 EncodeErrorKind::Nested { source } => current = Some(source),
                 kind => {
                     if !first {
@@ -58,10 +72,10 @@ impl std::fmt::Display for EncodeError {
 
 impl From<EncodeErrorKind> for EncodeError {
     fn from(value: EncodeErrorKind) -> Self {
-        Self {
+        Self(Box::new(EncodeErrorInner {
             context: None,
             kind: value,
-        }
+        }))
     }
 }
 
@@ -110,9 +124,9 @@ pub enum EncodeErrorKind {
 impl EncodeErrorKind {
     /// Add context to this error
     pub fn context(self, ctx: impl Into<Cow<'static, str>>) -> EncodeError {
-        EncodeError {
+        EncodeError(Box::new(EncodeErrorInner {
             kind: self,
             context: Some(ctx.into()),
-        }
+        }))
     }
 }

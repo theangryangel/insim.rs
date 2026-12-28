@@ -357,22 +357,22 @@ impl Decode for Btn {
                     .context("Btn: Expected caption but found no \0 in text field")
             })?;
 
-            let caption = ctx.buf.split_to(split);
-            let caption = insim_core::string::codepages::to_lossy_string(&caption);
+            let caption =
+                insim_core::string::codepages::to_lossy_string(&ctx.buf[..split]).into_owned();
 
-            ctx.buf.advance(1);
+            ctx.buf.advance(split + 1);
 
             let text = insim_core::string::codepages::to_lossy_string(
                 insim_core::string::strip_trailing_nul(ctx.buf.as_ref()),
             )
-            .to_string();
+            .into_owned();
 
             // ensure that we don't leave anything unconsumed, so that the codec doesnt raise an
             // incomplete parse error
             let remaining = ctx.buf.remaining();
             ctx.buf.advance(remaining);
 
-            (Some(caption.to_string()), text.to_string())
+            (Some(caption), text)
         } else {
             // just text
             let remaining = ctx.buf.remaining();
@@ -582,8 +582,6 @@ impl Encode for Btt {
 
 #[cfg(test)]
 mod tests {
-    use std::borrow::Cow;
-
     use bytes::{BufMut, BytesMut};
     use insim_core::EncodeContext;
 
@@ -764,17 +762,15 @@ mod tests {
         let mut buf = BytesMut::new();
         let res = btn.encode(&mut EncodeContext::new(&mut buf));
 
-        assert!(res.is_err());
+        let err = res.unwrap_err();
+        assert_eq!(err.context_str(), Some("Btn::w"));
         assert!(matches!(
-            res,
-            Err(insim_core::encode::EncodeError {
-                context: Some(Cow::Borrowed("Btn::w")),
-                kind: insim_core::encode::EncodeErrorKind::OutOfRange {
-                    min: 1,
-                    max: 200,
-                    found: 0
-                }
-            })
+            err.kind(),
+            insim_core::encode::EncodeErrorKind::OutOfRange {
+                min: 1,
+                max: 200,
+                found: 0
+            }
         ));
     }
 }
