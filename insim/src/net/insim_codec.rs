@@ -55,20 +55,25 @@ impl Decoder for InsimCodec {
 }
 impl Encoder for InsimCodec {
     fn encode(&self, packet: &Packet, output: &mut BytesMut) -> Result<()> {
-        let mut frame = BytesMut::with_capacity(packet.size_hint());
-        frame.put_u8(0);
-        packet.encode(&mut EncodeContext::new(&mut frame))?;
-        if !(4..=MAX_SIZE_PACKET).contains(&frame.len()) || !frame.len().is_multiple_of(4) {
+        let start = output.len();
+        output.reserve(packet.size_hint());
+        output.put_u8(0);
+        if let Err(err) = packet.encode(&mut EncodeContext::new(output)) {
+            output.truncate(start);
+            return Err(err.into());
+        }
+        let frame_len = output.len() - start;
+        if !(4..=MAX_SIZE_PACKET).contains(&frame_len) || !frame_len.is_multiple_of(4) {
+            output.truncate(start);
             return Err(EncodeErrorKind::OutOfRange {
                 min: 4,
                 max: MAX_SIZE_PACKET,
-                found: frame.len(),
+                found: frame_len,
             }
             .context("InSim length must be a multiple of four")
             .into());
         }
-        frame[0] = (frame.len() / 4) as u8;
-        output.extend_from_slice(&frame);
+        output[start] = (frame_len / 4) as u8;
         Ok(())
     }
     fn frame_len(&self, output: &[u8]) -> Result<usize> {

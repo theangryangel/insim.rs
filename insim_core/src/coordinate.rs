@@ -162,8 +162,8 @@ mod tests {
                 z: 1,
             },
         ] {
-            let bytes = coord.to_bytes().unwrap();
-            let decoded = Coordinate::decode_slice(&bytes).unwrap();
+            let mut bytes = coord.to_bytes().unwrap();
+            let decoded = Coordinate::decode_bytes(&mut bytes).unwrap();
             assert_eq!(coord, decoded, "raw value must survive a byte round-trip");
         }
     }
@@ -176,7 +176,8 @@ mod tests {
             0x8e, 0xdc, 0x47, 0x00, // y
             0x10, 0x27, 0x00, 0x00, // z
         ];
-        let decoded = Coordinate::decode_slice(original).unwrap();
+        let mut bytes = bytes::Bytes::from_static(original);
+        let decoded = Coordinate::decode_bytes(&mut bytes).unwrap();
         let reencoded = decoded.to_bytes().unwrap();
         assert_eq!(&reencoded[..], original);
     }

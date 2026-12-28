@@ -171,16 +171,20 @@ impl FromStr for GameVersion {
 
 impl Decode for GameVersion {
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        let new = ctx.buf.split_to(8);
-
-        match std::str::from_utf8(&new) {
+        if bytes::Buf::remaining(ctx.buf) < 8 {
+            return Err(crate::DecodeErrorKind::UnexpectedEof.into());
+        }
+        let raw = &ctx.buf[..8];
+        let result = match std::str::from_utf8(raw) {
             Ok(s) => GameVersion::from_str(s.trim_end_matches('\0'))
                 .map_err(|e| crate::DecodeErrorKind::from(e).into()),
             Err(_) => Err(crate::DecodeErrorKind::GameVersionParseError(
-                GameVersionParseError::NotUtf8String(new.clone()),
+                GameVersionParseError::NotUtf8String(bytes::Bytes::copy_from_slice(raw)),
             )
             .into()),
-        }
+        };
+        bytes::Buf::advance(ctx.buf, 8);
+        result
     }
 }
 

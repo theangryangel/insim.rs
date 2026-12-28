@@ -72,27 +72,25 @@ impl Decode for Mso {
         let usertype = ctx.decode::<MsoUserType>("usertype")?;
         let textstart = ctx.decode::<u8>("textstart")?;
 
-        let raw = ctx.buf.clone();
-        if usize::from(textstart) > raw.len() {
+        let msg_len = ctx.buf.len();
+        if usize::from(textstart) > msg_len {
             return Err(
                 insim_core::DecodeError::from(insim_core::DecodeErrorKind::UnexpectedEof)
                     .context("Mso::textstart"),
             );
         }
-        // Decode the prefix to translate the wire byte offset into a UTF-8 byte offset.
-        // Decode the full message together so code page switches carry across the boundary.
-        let prefix =
-            codepages::to_lossy_string_with_codepage(&raw[..usize::from(textstart)], codepage);
-        let textstart = u8::try_from(prefix.len()).map_err(|_| {
+        // Decode the full message in a single pass, translating the wire `textstart`
+        // offset into a UTF-8 byte offset while carrying code page switches across it.
+        let (msg, utf8_textstart) =
+            ctx.decode_codepage_with_split("msg", msg_len, usize::from(textstart), codepage)?;
+        let textstart = u8::try_from(utf8_textstart).map_err(|_| {
             insim_core::DecodeErrorKind::OutOfRange {
                 min: 0,
                 max: usize::from(u8::MAX),
-                found: prefix.len(),
+                found: utf8_textstart,
             }
             .context("Mso::textstart")
         })?;
-        let msg_len = raw.len();
-        let msg = ctx.decode_codepage_with_codepage("msg", msg_len, codepage)?;
 
         Ok(Self {
             reqi,

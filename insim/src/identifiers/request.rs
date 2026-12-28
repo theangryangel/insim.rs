@@ -53,13 +53,18 @@ impl From<u8> for RequestId {
 
 impl Decode for RequestId {
     const PRIMITIVE: bool = true;
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
-        Ok(RequestId(ctx.buf.get_u8()))
+        ctx.buf
+            .try_get_u8()
+            .map(RequestId)
+            .map_err(|_| insim_core::DecodeErrorKind::UnexpectedEof.into())
     }
 }
 
 impl Encode for RequestId {
     const PRIMITIVE: bool = true;
+    #[inline]
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), insim_core::EncodeError> {
         ctx.buf.put_u8(self.0);
         Ok(())

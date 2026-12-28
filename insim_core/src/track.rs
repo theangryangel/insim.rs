@@ -309,14 +309,19 @@ define_tracks!(
 
 impl Decode for Track {
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        let raw = ctx.buf.split_to(Self::WIRE_LEN);
-        let s = std::str::from_utf8(&raw).unwrap_or("").trim_matches('\0');
-        s.parse().map_err(|_| {
+        if bytes::Buf::remaining(ctx.buf) < Self::WIRE_LEN {
+            return Err(crate::DecodeErrorKind::UnexpectedEof.into());
+        }
+        let raw = &ctx.buf[..Self::WIRE_LEN];
+        let s = std::str::from_utf8(raw).unwrap_or("").trim_matches('\0');
+        let result = s.parse().map_err(|_| {
             crate::DecodeErrorKind::BadMagic {
-                found: Box::new(raw),
+                found: Box::new(raw.to_vec()),
             }
             .into()
-        })
+        });
+        bytes::Buf::advance(ctx.buf, Self::WIRE_LEN);
+        result
     }
 }
 

@@ -444,7 +444,70 @@ pub fn to_lossy_string_with_codepage(input: &[u8], codepage: Codepage) -> Cow<'_
 
     let mut result = String::new();
     let mut dst = [0u8; SCRATCH_BUF_LEN];
-    let mut active = codepage;
+    let (seg_start, _) = decode_segments_into(input, codepage, codepage, &mut result, &mut dst);
+
+    // If no code page marker appeared (e.g. only colour codes or `^^`), decode the
+    // full input directly so ASCII strings stay zero-copy (`Cow::Borrowed`).
+    if seg_start == 0 && result.is_empty() {
+        return codepage.decode(input);
+    }
+
+    Cow::Owned(result)
+}
+
+/// Decode text like [`to_lossy_string_with_codepage`] while also translating a wire byte
+/// offset `split` into the corresponding UTF-8 byte offset in the decoded string, in a
+/// single pass.
+///
+/// Code page switches before `split` carry across into the remainder of the string.
+pub fn to_lossy_string_with_split(
+    input: &[u8],
+    split: usize,
+    codepage: Codepage,
+) -> (Cow<'_, str>, usize) {
+    let split = split.min(input.len());
+    if split == 0 {
+        return (to_lossy_string_with_codepage(input, codepage), 0);
+    }
+
+    // Fast path: pure ASCII with no `^` markers and no per-codepage byte overrides
+    // maps 1:1 to UTF-8, so both the string and the split offset require no work.
+    if input.is_ascii()
+        && !input.contains(&CONTROL_BYTE)
+        && (!super::codepages_lut::has_decode_overrides(char::from(codepage))
+            || !input
+                .iter()
+                .any(|&b| super::codepages_lut::decode_override(char::from(codepage), b).is_some()))
+    {
+        return (
+            Cow::Borrowed(str::from_utf8(input).expect("checked is_ascii")),
+            split,
+        );
+    }
+
+    let mut result = String::with_capacity(input.len());
+    let mut dst = [0u8; SCRATCH_BUF_LEN];
+    let (_, active) =
+        decode_segments_into(&input[..split], codepage, codepage, &mut result, &mut dst);
+    let utf8_split = result.len();
+    let _ = decode_segments_into(&input[split..], codepage, active, &mut result, &mut dst);
+
+    (Cow::Owned(result), utf8_split)
+}
+
+/// Decode `input` into `result`, starting in `active` and resetting to `reset_codepage`
+/// on `^8`. Returns `(last_segment_start, final_active_codepage)`.
+///
+/// When `result` is empty and no code page marker was encountered, `result` is left
+/// untouched and `last_segment_start` is `0` so callers can take a zero-copy fast path
+/// (or decode the whole slice directly when `result` already has capacity).
+fn decode_segments_into(
+    input: &[u8],
+    reset_codepage: Codepage,
+    mut active: Codepage,
+    result: &mut String,
+    dst: &mut [u8; SCRATCH_BUF_LEN],
+) -> (usize, Codepage) {
     let mut active_is_multibyte = active.is_multibyte();
     let mut seg_start = 0;
     let mut i = 0;
@@ -471,7 +534,7 @@ pub fn to_lossy_string_with_codepage(input: &[u8], codepage: Codepage) -> Cow<'_
         }
 
         let next_codepage = if next == b'8' {
-            Some(codepage)
+            Some(reset_codepage)
         } else {
             Codepage::try_from(char::from(next)).ok()
         };
@@ -486,7 +549,7 @@ pub fn to_lossy_string_with_codepage(input: &[u8], codepage: Codepage) -> Cow<'_
             result.reserve(input.len());
         }
         if seg_start < i {
-            active.decode_into(&input[seg_start..i], &mut result, &mut dst);
+            active.decode_into(&input[seg_start..i], result, dst);
         }
         if next == b'8' {
             // `^8` resets both code page and colour, so preserve it in the output.
@@ -500,17 +563,15 @@ pub fn to_lossy_string_with_codepage(input: &[u8], codepage: Codepage) -> Cow<'_
         seg_start = i;
     }
 
-    // If no code page marker appeared (e.g. only colour codes or `^^`), decode the
-    // full input directly so ASCII strings stay zero-copy (`Cow::Borrowed`).
-    if seg_start == 0 && result.is_empty() {
-        return codepage.decode(input);
+    if seg_start == 0 && result.capacity() == 0 {
+        return (0, active);
     }
 
     if seg_start < input.len() {
-        active.decode_into(&input[seg_start..], &mut result, &mut dst);
+        active.decode_into(&input[seg_start..], result, dst);
     }
 
-    Cow::Owned(result)
+    (seg_start, active)
 }
 
 #[cfg(test)]

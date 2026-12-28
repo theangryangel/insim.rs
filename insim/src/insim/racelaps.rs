@@ -68,14 +68,19 @@ impl From<RaceLaps> for u8 {
 
 impl Decode for RaceLaps {
     const PRIMITIVE: bool = true;
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
-        let val = ctx.buf.get_u8();
+        let val = ctx
+            .buf
+            .try_get_u8()
+            .map_err(|_| insim_core::DecodeErrorKind::UnexpectedEof)?;
         Ok(val.into())
     }
 }
 
 impl Encode for RaceLaps {
     const PRIMITIVE: bool = true;
+    #[inline]
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), insim_core::EncodeError> {
         let val = u8::from(*self);
         ctx.buf.put_u8(val);

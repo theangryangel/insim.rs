@@ -173,7 +173,8 @@ mod tests {
     use super::*;
 
     fn original(with_id: bool) -> BytesMut {
-        let mut packet = OutsimPack::decode_slice([0; 64]).unwrap();
+        let mut buf = bytes::Bytes::from_static(&[0; 64]);
+        let mut packet = OutsimPack::decode_bytes(&mut buf).unwrap();
         packet.time = Duration::from_millis(1234);
         packet.id = with_id.then_some(crate::OutsimId(42));
         BytesMut::from(packet.to_bytes().unwrap().as_ref())

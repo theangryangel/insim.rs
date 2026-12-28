@@ -40,13 +40,18 @@ impl From<u8> for PlayerId {
 
 impl crate::Decode for PlayerId {
     const PRIMITIVE: bool = true;
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, crate::DecodeError> {
-        Ok(Self(ctx.buf.get_u8()))
+        ctx.buf
+            .try_get_u8()
+            .map(Self)
+            .map_err(|_| crate::DecodeErrorKind::UnexpectedEof.into())
     }
 }
 
 impl crate::Encode for PlayerId {
     const PRIMITIVE: bool = true;
+    #[inline]
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), crate::EncodeError> {
         ctx.buf.put_u8(self.0);
         Ok(())

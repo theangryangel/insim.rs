@@ -17,8 +17,6 @@ pub struct Msx {
 
 #[cfg(test)]
 mod tests {
-    use std::borrow::Cow;
-
     use bytes::{BufMut, BytesMut};
     use insim_core::{Encode, EncodeContext};
 
@@ -52,13 +50,11 @@ mod tests {
         let mut buf = BytesMut::new();
         let res = msx.encode(&mut EncodeContext::new(&mut buf));
 
-        assert!(res.is_err());
+        let err = res.unwrap_err();
+        assert_eq!(err.context_str(), Some("Msx::msg"));
         assert!(matches!(
-            res,
-            Err(insim_core::EncodeError {
-                context: Some(Cow::Borrowed("Msx::msg")),
-                kind: insim_core::EncodeErrorKind::Nested { .. }
-            })
+            err.kind(),
+            insim_core::EncodeErrorKind::Nested { .. }
         ));
     }
 }

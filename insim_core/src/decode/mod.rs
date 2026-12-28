@@ -25,15 +25,6 @@ pub trait Decode: Sized {
         let mut ctx = DecodeContext::new(buf);
         Self::decode(&mut ctx)
     }
-
-    /// Convenience shortcut: decode from anything that looks like a byte slice. Always copies
-    /// into a new buffer. For full control use [`decode`](Self::decode) with your own
-    /// [`DecodeContext`] instead.
-    fn decode_slice(buf: impl AsRef<[u8]>) -> Result<Self, DecodeError> {
-        let mut bytes = Bytes::copy_from_slice(buf.as_ref());
-        let mut ctx = DecodeContext::new(&mut bytes);
-        Self::decode(&mut ctx)
-    }
 }
 
 // impls
@@ -41,72 +32,101 @@ pub trait Decode: Sized {
 impl Decode for char {
     const PRIMITIVE: bool = true;
 
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
-        Ok(ctx.buf.get_u8() as char)
+        ctx.buf
+            .try_get_u8()
+            .map(char::from)
+            .map_err(|_| DecodeErrorKind::UnexpectedEof.into())
     }
 }
 
 impl Decode for bool {
     const PRIMITIVE: bool = true;
 
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
-        Ok(ctx.buf.get_u8() > 0)
+        ctx.buf
+            .try_get_u8()
+            .map(|b| b > 0)
+            .map_err(|_| DecodeErrorKind::UnexpectedEof.into())
     }
 }
 
 impl Decode for u8 {
     const PRIMITIVE: bool = true;
 
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
-        Ok(ctx.buf.get_u8())
+        ctx.buf
+            .try_get_u8()
+            .map_err(|_| DecodeErrorKind::UnexpectedEof.into())
     }
 }
 
 impl Decode for i8 {
     const PRIMITIVE: bool = true;
 
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
-        Ok(ctx.buf.get_i8())
+        ctx.buf
+            .try_get_i8()
+            .map_err(|_| DecodeErrorKind::UnexpectedEof.into())
     }
 }
 
 impl Decode for u16 {
     const PRIMITIVE: bool = true;
 
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
-        Ok(ctx.buf.get_u16_le())
+        ctx.buf
+            .try_get_u16_le()
+            .map_err(|_| DecodeErrorKind::UnexpectedEof.into())
     }
 }
 
 impl Decode for i16 {
     const PRIMITIVE: bool = true;
 
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
-        Ok(ctx.buf.get_i16_le())
+        ctx.buf
+            .try_get_i16_le()
+            .map_err(|_| DecodeErrorKind::UnexpectedEof.into())
     }
 }
 
 impl Decode for u32 {
     const PRIMITIVE: bool = true;
 
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
-        Ok(ctx.buf.get_u32_le())
+        ctx.buf
+            .try_get_u32_le()
+            .map_err(|_| DecodeErrorKind::UnexpectedEof.into())
     }
 }
 
 impl Decode for i32 {
     const PRIMITIVE: bool = true;
 
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
-        Ok(ctx.buf.get_i32_le())
+        ctx.buf
+            .try_get_i32_le()
+            .map_err(|_| DecodeErrorKind::UnexpectedEof.into())
     }
 }
 
 impl Decode for f32 {
     const PRIMITIVE: bool = true;
 
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
-        Ok(ctx.buf.get_f32_le())
+        ctx.buf
+            .try_get_f32_le()
+            .map_err(|_| DecodeErrorKind::UnexpectedEof.into())
     }
 }
 

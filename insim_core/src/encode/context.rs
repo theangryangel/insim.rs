@@ -7,15 +7,31 @@ use crate::hex::HexDisplay;
 pub struct EncodeContext<'a> {
     /// The underlying buffer being encoded into
     pub buf: &'a mut bytes::BytesMut,
+    trace_enabled: bool,
 }
 
 impl<'a> EncodeContext<'a> {
     /// New
+    #[inline]
     pub fn new(buf: &'a mut bytes::BytesMut) -> Self {
-        Self { buf }
+        Self {
+            buf,
+            trace_enabled: tracing::enabled!(tracing::Level::TRACE),
+        }
     }
 
-    fn op<F>(&mut self, name: &'static str, is_prim: bool, f: F) -> Result<(), super::EncodeError>
+    #[cold]
+    fn wrap_err(err: super::EncodeError, name: &'static str) -> super::EncodeError {
+        err.nested().context(name)
+    }
+
+    #[cold]
+    fn op_traced<F>(
+        &mut self,
+        name: &'static str,
+        is_prim: bool,
+        f: F,
+    ) -> Result<(), super::EncodeError>
     where
         F: FnOnce(&mut Self) -> Result<(), super::EncodeError>,
     {
@@ -27,23 +43,34 @@ impl<'a> EncodeContext<'a> {
         let _entered = span.entered();
         let start_len = self.buf.len();
 
-        f(self).map_err(|e| e.nested().context(name))?;
+        f(self).map_err(|e| Self::wrap_err(e, name))?;
 
-        if tracing::enabled!(tracing::Level::TRACE) {
-            let written = &self.buf[start_len..];
-            if !written.is_empty() {
-                let display_bytes = HexDisplay(written);
-                if is_prim {
-                    tracing::trace!(field = name, bytes = %display_bytes, "wrote");
-                } else {
-                    tracing::trace!(bytes = %display_bytes);
-                }
+        let written = &self.buf[start_len..];
+        if !written.is_empty() {
+            let display_bytes = HexDisplay(written);
+            if is_prim {
+                tracing::trace!(field = name, bytes = %display_bytes, "wrote");
+            } else {
+                tracing::trace!(bytes = %display_bytes);
             }
         }
         Ok(())
     }
 
+    #[inline]
+    fn op<F>(&mut self, name: &'static str, is_prim: bool, f: F) -> Result<(), super::EncodeError>
+    where
+        F: FnOnce(&mut Self) -> Result<(), super::EncodeError>,
+    {
+        if self.trace_enabled {
+            return self.op_traced(name, is_prim, f);
+        }
+
+        f(self).map_err(|e| Self::wrap_err(e, name))
+    }
+
     /// Paddding
+    #[inline]
     pub fn pad(&mut self, name: &'static str, len: usize) -> Result<(), super::EncodeError> {
         self.op(name, true, |w| {
             w.buf.put_bytes(0, len);
@@ -52,6 +79,7 @@ impl<'a> EncodeContext<'a> {
     }
 
     /// Encode anything that impls Encode
+    #[inline]
     pub fn encode<T: super::Encode>(
         &mut self,
         name: &'static str,
