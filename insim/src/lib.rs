@@ -41,8 +41,16 @@ pub(crate) const MAX_SIZE_PACKET: usize = (u8::MAX as usize) * 4;
 pub use core::string::{colours::Colour, escaping::Escape};
 
 pub use error::Error;
-/// Rexport insim_core
+/// Re-export insim_core
 pub use insim_core as core;
+/// Re-export outgauge
+#[cfg(feature = "outgauge")]
+#[cfg_attr(docsrs, doc(cfg(feature = "outgauge")))]
+pub use outgauge;
+/// Re-export outsim
+#[cfg(feature = "outsim")]
+#[cfg_attr(docsrs, doc(cfg(feature = "outsim")))]
+pub use outsim;
 pub use packet::{Packet, WithRequestId};
 pub use result::Result;
 

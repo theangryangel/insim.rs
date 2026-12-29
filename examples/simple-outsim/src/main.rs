@@ -1,4 +1,4 @@
-//! A simple demo of the outgauge library
+//! A simple demo of the outsim library
 use std::net::UdpSocket;
 
 use tracing_subscriber::fmt::format::FmtSpan;
@@ -23,7 +23,7 @@ pub fn main() {
 
     let socket = UdpSocket::bind("0.0.0.0:34254").unwrap();
 
-    let mut listener = outsim::Listener::udp(socket).unwrap();
+    let mut listener = insim::outsim::Listener::udp(socket).unwrap();
     loop {
         let packet = listener.read().unwrap();
         tracing::info!(?packet);

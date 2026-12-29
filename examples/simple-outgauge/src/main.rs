@@ -23,7 +23,7 @@ pub fn main() {
 
     let socket = UdpSocket::bind("0.0.0.0:34254").unwrap();
 
-    let mut listener = outgauge::Listener::udp(socket).unwrap();
+    let mut listener = insim::outgauge::Listener::udp(socket).unwrap();
     loop {
         let packet = listener.read().unwrap();
         tracing::info!(?packet);

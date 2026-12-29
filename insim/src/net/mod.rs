@@ -17,7 +17,11 @@ pub use insim_core::net::{
     DatagramSocket, Decoder, Encoder, Interest, Listener, ReceiveTransport, Runtime, Socket,
     StreamSocket, Transport,
 };
+#[cfg(feature = "outgauge")]
+#[cfg_attr(docsrs, doc(cfg(feature = "outgauge")))]
 pub use outgauge::OutGaugeCodec;
+#[cfg(feature = "outsim")]
+#[cfg_attr(docsrs, doc(cfg(feature = "outsim")))]
 pub use outsim::OutSimCodec;
 pub use request::{DEFAULT_REQUEST_IDS, REQUEST_ALL_QUIET, Replies, Reply, Response};
 pub use session::{Session, Unstarted};
@@ -38,11 +42,15 @@ pub const DEFAULT_TIMEOUT_SECS: u64 = 70;
 /// it is decoded as OutSim or OutGauge, with no error. MCI sizes never overlap.
 ///
 /// ```rust
+/// # #[cfg(all(feature = "outgauge", feature = "outsim"))]
+/// # fn example() {
 /// use insim::net::{Demux, InsimCodec, OutGaugeCodec, OutSimCodec};
 ///
 /// let decoder = Demux::new()
 ///     .with(OutGaugeCodec)
 ///     .with(OutSimCodec::default())
 ///     .with(InsimCodec); // always last
+/// # let _ = decoder;
+/// # }
 /// ```
 pub type Demux = insim_core::net::Demux<crate::Packet>;

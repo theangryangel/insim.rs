@@ -393,7 +393,7 @@ packets then arrive through one `read()` loop; the session handles InSim framing
 and routes automatic responses through the control transport.
 
 ```rust,no_run
-# #[cfg(feature = "tokio")]
+# #[cfg(all(feature = "tokio", feature = "outgauge", feature = "outsim"))]
 # async fn example() -> insim::Result<()> {
 use insim::{
     Packet, Session,
@@ -462,39 +462,41 @@ have no inactivity timeout. `try_read()` returns a packet if available without
 waiting; `read()` waits using the socket's runtime.
 
 ```rust,no_run
-# #[cfg(feature = "tokio")]
+# #[cfg(all(feature = "tokio", feature = "outgauge", feature = "outsim"))]
 # async fn example() -> insim::Result<()> {
 use tokio::net::UdpSocket;
 
 let socket = UdpSocket::bind("0.0.0.0:30000").await?;
-let mut gauges = outgauge::Listener::udp(socket)?;
-let gauge: outgauge::Outgauge = gauges.read().await?;
+let mut gauges = insim::outgauge::Listener::udp(socket)?;
+let gauge: insim::outgauge::Outgauge = gauges.read().await?;
 println!("{gauge:?}");
 
 let socket = UdpSocket::bind("0.0.0.0:30001").await?;
-let mut positions = outsim::Listener::udp(socket)?;
-let position: outsim::OutsimPack = positions.read().await?;
+let mut positions = insim::outsim::Listener::udp(socket)?;
+let position: insim::outsim::OutsimPack = positions.read().await?;
 println!("{position:?}");
 # Ok(())
 # }
 ```
 
-Enable the corresponding `tokio` or `blocking` feature on the `outgauge` or
-`outsim` dependency when calling its runtime-specific `read()` method.
+`insim` enables the `outgauge` and `outsim` features by default and forwards its
+`tokio` and `blocking` features to them. If you use the standalone `outgauge` or
+`outsim` crates directly, enable their `tokio` or `blocking` feature when calling
+the runtime-specific `read()` method.
 
 OutSim's format is an explicit choice. The default codec and `Listener::udp`
 return the original `OutsimPack`. For the extended format, configure LFS's
 `OutSim Opts` in `cfg.txt` and supply the same options to the decoder or listener:
 
 ```rust,no_run
-# #[cfg(feature = "tokio")]
+# #[cfg(all(feature = "tokio", feature = "outsim"))]
 # async fn example() -> insim::Result<()> {
-use outsim::outsimpack2::{OutSimOpts, OutsimPack2};
+use insim::outsim::outsimpack2::{OutSimOpts, OutsimPack2};
 use tokio::net::UdpSocket;
 
 let opts = OutSimOpts::all(); // must match OutSim Opts in LFS's cfg.txt
 let socket = UdpSocket::bind("0.0.0.0:30002").await?;
-let mut positions = outsim::Listener::extended(socket, opts)?;
+let mut positions = insim::outsim::Listener::extended(socket, opts)?;
 let position: OutsimPack2 = positions.read().await?;
 println!("{position:?}");
 # Ok(())
@@ -509,7 +511,7 @@ For an attached decoder stack, use `OutSimCodec::extended(opts)` instead of
 A standalone listener can be consumed by `attach`:
 
 ```rust,no_run
-# #[cfg(feature = "tokio")]
+# #[cfg(all(feature = "tokio", feature = "outgauge"))]
 # async fn example() -> insim::Result<()> {
 use insim::{Session, identifiers::RequestId, insim::Isi};
 use tokio::net::{TcpStream, UdpSocket};
@@ -517,7 +519,7 @@ use tokio::net::{TcpStream, UdpSocket};
 let stream = TcpStream::connect("127.0.0.1:29999").await?;
 // This example receives OutGauge configured in LFS to send to port 30000.
 let socket = UdpSocket::bind("0.0.0.0:30000").await?;
-let gauges = outgauge::Listener::udp(socket)?;
+let gauges = insim::outgauge::Listener::udp(socket)?;
 let isi = Isi { reqi: RequestId(1), ..Isi::default() };
 let mut connection = Session::tcp(stream)?
     .attach(gauges)

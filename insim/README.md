@@ -74,12 +74,14 @@ A more comprehensive guide can be found within the [book / cookbook / guide](_bo
 
 # Crate features
 
-| Name                   | Description                            | Default? |
-| ---------------------- | -------------------------------------- | -------- |
-| `serde`                | Enable serde support                   | No       |
-| `tokio`                | Enable tokio support                   | Yes      |
-| `blocking`             | Enable blocking/sync support           | Yes      |
-| `allow-unknown-packet` | Unknown packets do not return an error | No       |
+| Name                   | Description                                 | Default? |
+| ---------------------- | ------------------------------------------- | -------- |
+| `serde`                | Enable serde support                        | No       |
+| `tokio`                | Enable tokio support                        | Yes      |
+| `blocking`             | Enable blocking/sync support                | Yes      |
+| `outgauge`             | Enable OutGauge support and re-export crate | Yes      |
+| `outsim`               | Enable OutSim support and re-export crate   | Yes      |
+| `allow-unknown-packet` | Unknown packets do not return an error      | No       |
 
 # Release Notes / Migration
 
@@ -92,8 +94,8 @@ You might also find these related crates useful:
 
 - `insim_core` - contains shared low-level types and utilities. Most users should only depend on `insim`. This is re-exported as `core` from insim.
 - `insim_pth` – for reading and writing LFS PTH and PIN files.
-- `outgauge` - "sans-io" implementation of the LFS outgauge protocol.
-- `outsim` - "sans-io" implementation of the LFS outsim protocol.
+- `outgauge` - "sans-io" implementation of the LFS outgauge protocol. Re-exported as `insim::outgauge` when the `outgauge` feature is enabled.
+- `outsim` - "sans-io" implementation of the LFS outsim protocol. Re-exported as `insim::outsim` when the `outsim` feature is enabled.
 - `insim_extra` - an unreleased, unstable suite of micro libraries to help with common
   LFS tasks: presence, game state, advanced button/ui abstraction inspired by Phoenix
   Liveview, and `kitcar`, a runtime for building LFS mini-games and services quickly.
@@ -107,7 +109,7 @@ crates.io.
 owns the Tokio executor when using Tokio sockets.
 
 ```rust,no_run
-# #[cfg(feature = "tokio")]
+# #[cfg(all(feature = "tokio", feature = "outgauge"))]
 # async fn example() -> insim::Result<()> {
 use insim::{Session, identifiers::RequestId, insim::Isi};
 use insim::net::{Demux, InsimCodec, Listener, OutGaugeCodec};
@@ -121,7 +123,7 @@ let isi = Isi {
 };
 let mixed = Listener::udp(udp, Demux::new().with(OutGaugeCodec).with(InsimCodec))?;
 let og_socket = tokio::net::UdpSocket::bind("0.0.0.0:30000").await?;
-let gauge = outgauge::Listener::udp(og_socket)?;
+let gauge = insim::outgauge::Listener::udp(og_socket)?;
 let mut session = Session::tcp(stream)?
     .attach(mixed)
     .attach(gauge)

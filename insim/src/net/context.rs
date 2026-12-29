@@ -103,10 +103,12 @@ impl Context {
         if !self.active {
             return Ok(None);
         }
-        if matches!(
-            packet,
-            Packet::Outgauge(_) | Packet::Outsim(_) | Packet::Outsim2(_)
-        ) {
+        #[cfg(feature = "outgauge")]
+        if matches!(packet, Packet::Outgauge(_)) {
+            return Ok(None);
+        }
+        #[cfg(feature = "outsim")]
+        if matches!(packet, Packet::Outsim(_) | Packet::Outsim2(_)) {
             return Ok(None);
         }
         if let Packet::Ver(ver) = packet {
@@ -241,6 +243,7 @@ mod tests {
             Err(Error::Timeout(_))
         ));
     }
+    #[cfg(feature = "outsim")]
     #[test]
     fn telemetry_does_not_extend_liveness_but_insim_does() {
         let now = Instant::now();
