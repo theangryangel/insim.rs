@@ -79,6 +79,7 @@ pub fn container<Msg>() -> node::Node<Msg> {
 }
 
 /// Horizontal flex container: `container().flex_row().with_children(children)`.
+#[cfg(feature = "ui-flexbox")]
 pub fn row<Msg>(children: impl IntoIterator<Item = node::Node<Msg>>) -> node::Node<Msg> {
     node::Node::container()
         .flex()
@@ -87,6 +88,7 @@ pub fn row<Msg>(children: impl IntoIterator<Item = node::Node<Msg>>) -> node::No
 }
 
 /// Vertical flex container: `container().flex_col().with_children(children)`.
+#[cfg(feature = "ui-flexbox")]
 pub fn col<Msg>(children: impl IntoIterator<Item = node::Node<Msg>>) -> node::Node<Msg> {
     node::Node::container()
         .flex()

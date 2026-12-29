@@ -1,8 +1,7 @@
 //! Typed lifecycle events emitted by [`Director`](super::Director).
 //!
 //! [`DirectorEvent`] wraps one payload struct per variant so callers (such as
-//! kitcar's [`Router::on`](crate::kitcar::services::router::Router::on)) can
-//! subscribe to individual events by type.
+//! kitcar's `Router::on`) can subscribe to individual events by type.
 
 use std::time::{Duration, Instant};
 

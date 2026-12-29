@@ -1,17 +1,21 @@
 //! [`Service`]: one update function over its own state.
 
+#[cfg(feature = "ui")]
+use std::collections::HashMap;
 use std::{
     any::Any,
-    collections::HashMap,
     time::{Duration, Instant},
 };
 
-use insim::{Packet, identifiers::ConnectionId, net::Response};
+#[cfg(feature = "ui")]
+use insim::identifiers::ConnectionId;
+use insim::{Packet, net::Response};
 
+#[cfg(feature = "ui")]
+use crate::ui::{Delivery, Key, Node, Outbox, Screen, Ui, id_pool::ClickIdPool};
 use crate::{
     director::{DirectorEvent, DirectorStatus},
     kitcar::effects::Effects,
-    ui::{Delivery, Key, Node, Outbox, Screen, Ui, id_pool::ClickIdPool},
     world::{World, WorldEvent},
 };
 
@@ -26,11 +30,10 @@ use crate::{
 /// Reusable pieces are plain structs held as fields, combined with
 /// [`Effects::and`] and [`Effects::map`].
 ///
-/// [`view`](Self::view) draws buttons straight from state, so nothing needs
+/// `view` draws buttons straight from state, so nothing needs
 /// syncing. The host redraws after each update and sends only the changes.
 /// Per-player UI state (an open dialog, a scroll position) lives in
-/// [`Component`](crate::ui::Component)s placed with
-/// [`Ui::component`](crate::ui::Ui::component), which the host keeps per
+/// `Component`s placed with `Ui::component`, which the host keeps per
 /// player.
 pub trait Service: Send + 'static {
     /// Timer payloads, task results and button clicks.
@@ -41,6 +44,7 @@ pub trait Service: Send + 'static {
 
     /// Draw one player's buttons. Clicks arrive as [`Input::Msg`]. Never
     /// called for the local connection (UCID 0).
+    #[cfg(feature = "ui")]
     fn view(
         &self,
         ucid: ConnectionId,
@@ -106,7 +110,7 @@ impl<M> Input<M> {
     }
 }
 
-/// Read-only context for one [`Service::update`] or [`Service::view`].
+/// Read-only context for one [`Service::update`] or `Service::view`.
 #[derive(Debug, Clone, Copy)]
 pub struct Context<'a> {
     world: &'a World,
@@ -180,6 +184,7 @@ impl<'a> Context<'a> {
 
 pub(crate) type AnyMsg = Box<dyn Any + Send>;
 /// One click-id pool per connection, shared by every service drawing on it.
+#[cfg(feature = "ui")]
 pub(crate) type Pools = HashMap<ConnectionId, ClickIdPool>;
 
 /// A service with its message type erased, so the host can hold several, plus
@@ -189,10 +194,11 @@ pub(crate) trait ErasedService: Send {
         &mut self,
         input: Input<AnyMsg>,
         cx: &Context<'_>,
-        pools: &mut Pools,
+        #[cfg(feature = "ui")] pools: &mut Pools,
     ) -> Effects<AnyMsg>;
     /// Deliver a message to the components placed with `key`, for one player
     /// or all.
+    #[cfg(feature = "ui")]
     fn send(
         &mut self,
         ucid: Option<ConnectionId>,
@@ -202,27 +208,36 @@ pub(crate) trait ErasedService: Send {
     ) -> Effects<AnyMsg>;
     /// Where components on this service's screens send their task and timer
     /// results. Given once, before the service starts.
+    #[cfg(feature = "ui")]
     fn set_outbox(&mut self, outbox: Outbox);
     /// A component's task or timer result, back from the outbox.
+    #[cfg(feature = "ui")]
     fn deliver(&mut self, delivery: Delivery, cx: &Context<'_>) -> Effects<AnyMsg>;
+    #[cfg(feature = "ui")]
     fn needs_render(&self) -> bool;
     /// The earliest redraw a view asked for with
     /// [`Ui::redraw_at`](crate::ui::Ui::redraw_at).
+    #[cfg(feature = "ui")]
     fn redraw_at(&self) -> Option<Instant>;
     /// The service's type, for logs.
     fn name(&self) -> &'static str;
     /// Redraw what changed. Returns the buttons, and the effects of anything
     /// components reported to the view as they mounted.
+    #[cfg(feature = "ui")]
     fn render(&mut self, cx: &Context<'_>, pools: &mut Pools) -> (Vec<Packet>, Effects<AnyMsg>);
     /// Remove every button this service has drawn.
+    #[cfg(feature = "ui")]
     fn clear(&mut self, pools: &mut Pools) -> Vec<Packet>;
 }
 
 pub(crate) struct Typed<S: Service> {
     service: S,
+    #[cfg(feature = "ui")]
     screens: HashMap<ConnectionId, Screen<S::Msg>>,
     // State changed, so every screen needs redrawing.
+    #[cfg(feature = "ui")]
     dirty: bool,
+    #[cfg(feature = "ui")]
     outbox: Option<Outbox>,
 }
 
@@ -230,17 +245,24 @@ impl<S: Service> Typed<S> {
     pub(crate) fn new(service: S) -> Self {
         Self {
             service,
+            #[cfg(feature = "ui")]
             screens: HashMap::new(),
+            #[cfg(feature = "ui")]
             dirty: true,
+            #[cfg(feature = "ui")]
             outbox: None,
         }
     }
     fn run(&mut self, input: Input<S::Msg>, cx: &Context<'_>) -> Effects<AnyMsg> {
-        self.dirty = true;
+        #[cfg(feature = "ui")]
+        {
+            self.dirty = true;
+        }
         self.service
             .update(input, cx)
             .map(|msg| Box::new(msg) as AnyMsg)
     }
+    #[cfg(feature = "ui")]
     fn run_all(&mut self, msgs: Vec<S::Msg>, cx: &Context<'_>) -> Effects<AnyMsg> {
         msgs.into_iter().fold(Effects::new(), |effects, msg| {
             effects.and(self.run(Input::Msg(msg), cx))
@@ -253,13 +275,14 @@ impl<S: Service> ErasedService for Typed<S> {
         &mut self,
         input: Input<AnyMsg>,
         cx: &Context<'_>,
-        pools: &mut Pools,
+        #[cfg(feature = "ui")] pools: &mut Pools,
     ) -> Effects<AnyMsg> {
         let input = input.map(|msg| {
             *msg.downcast::<S::Msg>()
                 .expect("the host only delivers a service its own messages")
         });
         // Button packets also become messages from the view or its components.
+        #[cfg(feature = "ui")]
         let clicked = match &input {
             Input::Packet(
                 packet @ (Packet::Btc(insim::insim::Btc { ucid, .. })
@@ -272,9 +295,17 @@ impl<S: Service> ErasedService for Typed<S> {
             _ => Vec::new(),
         };
         let effects = self.run(input, cx);
-        effects.and(self.run_all(clicked, cx))
+        #[cfg(feature = "ui")]
+        {
+            effects.and(self.run_all(clicked, cx))
+        }
+        #[cfg(not(feature = "ui"))]
+        {
+            effects
+        }
     }
 
+    #[cfg(feature = "ui")]
     fn send(
         &mut self,
         ucid: Option<ConnectionId>,
@@ -291,10 +322,12 @@ impl<S: Service> ErasedService for Typed<S> {
         self.run_all(msgs, cx)
     }
 
+    #[cfg(feature = "ui")]
     fn set_outbox(&mut self, outbox: Outbox) {
         self.outbox = Some(outbox);
     }
 
+    #[cfg(feature = "ui")]
     fn deliver(&mut self, delivery: Delivery, cx: &Context<'_>) -> Effects<AnyMsg> {
         let msgs = match self.screens.get_mut(&delivery.ucid()) {
             Some(screen) => screen.deliver(delivery),
@@ -303,6 +336,7 @@ impl<S: Service> ErasedService for Typed<S> {
         self.run_all(msgs, cx)
     }
 
+    #[cfg(feature = "ui")]
     fn needs_render(&self) -> bool {
         self.dirty || self.screens.values().any(Screen::is_dirty)
     }
@@ -311,10 +345,12 @@ impl<S: Service> ErasedService for Typed<S> {
         std::any::type_name::<S>()
     }
 
+    #[cfg(feature = "ui")]
     fn redraw_at(&self) -> Option<Instant> {
         self.screens.values().filter_map(Screen::redraw_at).min()
     }
 
+    #[cfg(feature = "ui")]
     fn render(&mut self, cx: &Context<'_>, pools: &mut Pools) -> (Vec<Packet>, Effects<AnyMsg>) {
         // Excludes the server's own connection (UCID 0).
         let connections: Vec<ConnectionId> = cx.world().connections().map(|c| c.ucid).collect();
@@ -342,6 +378,7 @@ impl<S: Service> ErasedService for Typed<S> {
         (packets, effects)
     }
 
+    #[cfg(feature = "ui")]
     fn clear(&mut self, pools: &mut Pools) -> Vec<Packet> {
         let mut packets = Vec::new();
         for (ucid, mut screen) in self.screens.drain() {

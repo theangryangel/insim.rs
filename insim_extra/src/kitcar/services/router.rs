@@ -33,15 +33,19 @@
 
 use std::fmt;
 
-use insim::{Packet, identifiers::ConnectionId, insim::MsoUserType};
+#[cfg(any(feature = "chat", feature = "ui"))]
+use insim::identifiers::ConnectionId;
+#[cfg(feature = "chat")]
+use insim::{Packet, insim::MsoUserType};
 
-use crate::{
-    chat::{ChatCommand, ChatParseError},
-    kitcar::{Context, Effects, Input, Service, input::FromInput},
-    ui::{Node, Ui},
-};
+#[cfg(feature = "chat")]
+use crate::chat::{ChatCommand, ChatParseError};
+use crate::kitcar::{Context, Effects, Input, Service, input::FromInput};
+#[cfg(feature = "ui")]
+use crate::ui::{Node, Ui};
 
 type Handler<S, M> = Box<dyn FnMut(&mut S, &Input<M>, &Context<'_>) -> Effects<M> + Send>;
+#[cfg(feature = "ui")]
 type View<S, M> =
     Box<dyn Fn(&S, ConnectionId, &mut Ui<'_, M>, &Context<'_>) -> Option<Node<M>> + Send>;
 
@@ -49,8 +53,8 @@ type View<S, M> =
 ///
 /// Add handlers with [`on`](Self::on) (packets, world events, [`Started`],
 /// [`Stopping`]), [`on_msg`](Self::on_msg) (the router's own messages: timers,
-/// tasks, button clicks) and [`commands`](Self::commands) (chat commands).
-/// Draw buttons with [`view`](Self::view).
+/// tasks, button clicks) and `commands` (chat commands, with the `chat` feature).
+/// Draw buttons with `view` (with the `ui` feature).
 ///
 /// Handlers run one at a time, in order, with `&mut S`, so the state needs no
 /// locks. They return anything [`IntoEffects`]: [`Effects`], `()` or
@@ -61,16 +65,19 @@ type View<S, M> =
 pub struct Router<S, M = ()> {
     state: S,
     handlers: Vec<Handler<S, M>>,
+    #[cfg(feature = "ui")]
     view: Option<View<S, M>>,
 }
 
 impl<S: fmt::Debug, M> fmt::Debug for Router<S, M> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Router")
+        let mut s = f.debug_struct("Router");
+        let _ = s
             .field("state", &self.state)
-            .field("handlers", &self.handlers.len())
-            .field("view", &self.view.is_some())
-            .finish()
+            .field("handlers", &self.handlers.len());
+        #[cfg(feature = "ui")]
+        let _ = s.field("view", &self.view.is_some());
+        s.finish()
     }
 }
 
@@ -88,6 +95,7 @@ impl<S: Send + 'static, M: Clone + Send + 'static> Router<S, M> {
         Self {
             state,
             handlers: Vec::new(),
+            #[cfg(feature = "ui")]
             view: None,
         }
     }
@@ -157,6 +165,7 @@ impl<S: Send + 'static, M: Clone + Send + 'static> Router<S, M> {
     /// Instead of calling `handler`, the router replies to the sender when a
     /// non-admin uses a `#[chat(admin)]` command, or shows the usage when the
     /// arguments don't parse.
+    #[cfg(feature = "chat")]
     pub fn commands<C, R>(
         self,
         mut handler: impl FnMut(&mut S, Caller, C, &Context<'_>) -> R + Send + 'static,
@@ -187,6 +196,7 @@ impl<S: Send + 'static, M: Clone + Send + 'static> Router<S, M> {
     }
 
     /// Draw one player's buttons from the state. See [`Service::view`].
+    #[cfg(feature = "ui")]
     pub fn view(
         mut self,
         view: impl Fn(&S, ConnectionId, &mut Ui<'_, M>, &Context<'_>) -> Option<Node<M>>
@@ -199,6 +209,7 @@ impl<S: Send + 'static, M: Clone + Send + 'static> Router<S, M> {
 }
 
 /// The sender, the prefix typed (for usage messages) and the command text.
+#[cfg(feature = "chat")]
 pub(crate) fn command_text<M>(input: &Input<M>) -> Option<(ConnectionId, String, &str)> {
     match input.get::<Packet>()? {
         Packet::Mso(mso) if mso.usertype == MsoUserType::Prefix => {
@@ -223,6 +234,7 @@ impl<S: Send + 'static, M: Clone + Send + 'static> Service for Router<S, M> {
             })
     }
 
+    #[cfg(feature = "ui")]
     fn view(&self, ucid: ConnectionId, ui: &mut Ui<'_, M>, cx: &Context<'_>) -> Option<Node<M>> {
         self.view
             .as_ref()
@@ -231,6 +243,7 @@ impl<S: Send + 'static, M: Clone + Send + 'static> Service for Router<S, M> {
 }
 
 /// Who sent a chat command.
+#[cfg(feature = "chat")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Caller {
@@ -242,6 +255,7 @@ pub struct Caller {
     pub admin: bool,
 }
 
+#[cfg(feature = "chat")]
 impl Caller {
     fn new(ucid: ConnectionId, cx: &Context<'_>) -> Option<Self> {
         let conn = cx.world().connection(ucid);
@@ -285,7 +299,7 @@ impl<M> IntoEffects<M> for Option<Effects<M>> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "chat"))]
 mod tests {
     use std::time::Instant;
 

@@ -15,6 +15,8 @@
 //! Clocks are Tokio's, so `#[tokio::test(start_paused = true)]` controls every
 //! timer, and the `now` every update and render sees.
 
+#![cfg_attr(not(any(feature = "ui", feature = "kitcar")), allow(dead_code))]
+
 use std::{
     any::{Any, TypeId},
     fmt,
@@ -193,6 +195,7 @@ impl<M: Send + 'static> Timers<M> {
     }
 
     /// Start `job`. Needs a Tokio runtime. `now` resolves relative delays.
+    #[cfg(any(feature = "ui", test))]
     pub(crate) fn run(&mut self, job: Job<M>, now: Instant) {
         self.run_with(job, now, |_| ());
     }
@@ -273,6 +276,7 @@ impl<M: Send + 'static> Timers<M> {
     }
 
     /// Whether this run still belongs to the owner, without consuming its result.
+    #[cfg(feature = "kitcar")]
     pub(crate) fn contains(&self, id: JobId) -> bool {
         self.entries.iter().any(|entry| entry.id == id)
     }

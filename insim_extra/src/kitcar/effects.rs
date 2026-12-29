@@ -4,8 +4,10 @@
 //! packets in order, holds timers until they fire, and runs tasks off the
 //! dispatch loop, delivering their results as messages.
 
+#[cfg(feature = "ui")]
+use std::any::Any;
 use std::{
-    any::{Any, TypeId},
+    any::TypeId,
     fmt,
     future::Future,
     sync::Arc,
@@ -16,11 +18,12 @@ use futures::{FutureExt, Stream, StreamExt, future::BoxFuture};
 use insim::{Packet, identifiers::ConnectionId, insim::Mtc, net::Response};
 
 pub use crate::timers::TimerKey;
+#[cfg(feature = "ui")]
+use crate::ui::Key;
 use crate::{
     director::DirectorCommand,
     kitcar::TaskContext,
     timers::{Cancel, Job, When},
-    ui::Key,
 };
 
 pub(crate) type RequestRunner<M> =
@@ -34,6 +37,7 @@ pub(crate) enum Effect<M> {
         run: RequestRunner<M>,
     },
     Job(Job<M, TaskContext>),
+    #[cfg(feature = "ui")]
     Send {
         ucid: Option<ConnectionId>,
         key: Box<dyn Key>,
@@ -72,6 +76,7 @@ impl<M> fmt::Debug for Effects<M> {
                 Effect::Packet(packet) => list.entry(packet),
                 Effect::Request { key, packet, .. } => list.entry(&("request", key, packet)),
                 Effect::Job(job) => list.entry(job),
+                #[cfg(feature = "ui")]
                 Effect::Send { ucid, key, .. } => list.entry(&("send", ucid, key)),
                 Effect::Stop => list.entry(&"stop"),
                 Effect::Director(command) => list.entry(&("director", command)),
@@ -302,6 +307,7 @@ impl<M: Send + 'static> Effects<M> {
     /// Send `msg` to one player's component placed with `key`
     /// ([`Child::key`](crate::ui::Child::key)), as if from its own buttons.
     /// Handy for opening a dialog from a chat command.
+    #[cfg(feature = "ui")]
     pub fn send(self, ucid: ConnectionId, key: impl Key, msg: impl Any + Send + Sync) -> Self {
         self.push(Effect::Send {
             ucid: Some(ucid),
@@ -310,6 +316,7 @@ impl<M: Send + 'static> Effects<M> {
         })
     }
     /// Like [`send`](Self::send), for every player.
+    #[cfg(feature = "ui")]
     pub fn send_all(self, key: impl Key, msg: impl Any + Send + Sync) -> Self {
         self.push(Effect::Send {
             ucid: None,
@@ -355,6 +362,7 @@ impl<M: Send + 'static> Effects<M> {
                         }
                     },
                     Effect::Job(job) => Effect::Job(job.map(f.clone())),
+                    #[cfg(feature = "ui")]
                     Effect::Send { ucid, key, msg } => Effect::Send { ucid, key, msg },
                     Effect::Stop => Effect::Stop,
                     Effect::Director(command) => Effect::Director(command),

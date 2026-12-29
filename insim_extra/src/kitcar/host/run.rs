@@ -3,10 +3,11 @@
 use tokio::sync::mpsc;
 
 use super::{Command, Fired, Loop, Running, Slot, TaskRequest};
+#[cfg(feature = "ui")]
+use crate::ui::Outbox;
 use crate::{
     kitcar::{error::HostError, service::Input},
     timers,
-    ui::Outbox,
     world::World,
 };
 
@@ -25,7 +26,10 @@ impl Loop {
             }
         }
         loop {
+            #[cfg(feature = "ui")]
             let wake = self.render_at();
+            #[cfg(not(feature = "ui"))]
+            let wake: Option<std::time::Instant> = None;
             let director_wake = self.director.next_deadline();
             tokio::select! {
                 biased;
@@ -34,10 +38,15 @@ impl Loop {
                         let id = self.next_id;
                         tracing::info!(service = service.name(), "service started");
                         self.next_id += 1;
-                        let results = self.results_tx.clone();
-                        service.set_outbox(Outbox::new(move |delivery| {
-                            results.send(Fired::Ui { owner: id, delivery }).is_ok()
-                        }));
+                        #[cfg(feature = "ui")]
+                        {
+                            let results = self.results_tx.clone();
+                            service.set_outbox(Outbox::new(move |delivery| {
+                                results.send(Fired::Ui { owner: id, delivery }).is_ok()
+                            }));
+                        }
+                        #[cfg(not(feature = "ui"))]
+                        let _ = &mut service;
                         self.services.push(Running {
                             slot: Slot::new(id, &self.results_tx),
                             service,
@@ -94,6 +103,7 @@ impl Loop {
                             self.deliver(index, Input::Msg(msg)).await;
                         }
                     },
+                    #[cfg(feature = "ui")]
                     Fired::Ui { owner, delivery } => {
                         if let Some(index) = self.index_of(owner)
                             && self.live(index)
@@ -113,6 +123,7 @@ impl Loop {
                 ), if wake.is_some() => {},
             }
             self.remove_stopped().await;
+            #[cfg(feature = "ui")]
             if self.render_at().is_some_and(|at| timers::now() >= at) {
                 self.render().await;
             }

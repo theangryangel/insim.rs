@@ -1,5 +1,7 @@
 //! The host end to end, against a fake LFS.
 
+use std::time::Duration;
+
 use insim::{
     Packet,
     identifiers::ConnectionId,
@@ -293,4 +295,5 @@ async fn replaced_tasks_lose_insim_access() {
 }
 
 mod director;
+#[cfg(feature = "ui-flexbox")]
 mod ui;

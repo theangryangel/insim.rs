@@ -541,22 +541,26 @@ mod tests {
 
     use super::*;
 
+    #[allow(dead_code)]
     #[derive(Debug, Clone, PartialEq)]
     enum TestMsg {
         Click,
         TypeIn(String),
     }
 
+    #[cfg(any(feature = "ui-block", feature = "ui-flexbox", feature = "ui-grid"))]
     fn label(text: &str) -> Node<TestMsg> {
         Node::text(text, BtnStyle::default()).w(10).h(10u8)
     }
 
+    #[cfg(any(feature = "ui-block", feature = "ui-flexbox", feature = "ui-grid"))]
     fn button_position(diff: &CanvasDiff, text: &str) -> (u8, u8) {
         let btn = diff.update.iter().find(|btn| btn.text == text).unwrap();
         (btn.l, btn.t)
     }
 
     #[test]
+    #[cfg(feature = "ui-flexbox")]
     fn static_ignores_insets_and_relative_preserves_flow() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         let root = Node::container().flex_col().with_children([
@@ -571,6 +575,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(feature = "ui-block", feature = "ui-flexbox", feature = "ui-grid"))]
     fn absolute_uses_containing_block_and_fixed_uses_viewport() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         let root = Node::container()
@@ -599,6 +604,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(feature = "ui-block", feature = "ui-flexbox", feature = "ui-grid"))]
     fn absolute_without_positioned_ancestor_uses_viewport() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         let root = Node::container().m(20.0).w(100.0).h(100.0).with_child(
@@ -620,6 +626,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "ui-flexbox")]
     fn out_of_flow_auto_insets_use_flex_static_alignment_without_taking_space() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         let root = Node::container().flex_col().p(5.0).with_children([
@@ -643,6 +650,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(feature = "ui-block", feature = "ui-flexbox", feature = "ui-grid"))]
     fn fractional_offsets_accumulate_through_hoisted_containers() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         let root = Node::container()
@@ -666,6 +674,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(all(feature = "ui-block", feature = "ui-flexbox"))]
     fn flex_direction_helpers_enable_flex_and_gaps_use_physical_axes() {
         for (root, expected) in [
             (Node::container().block().flex_row(), (23, 0)),
@@ -688,6 +697,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(feature = "ui-block", feature = "ui-flexbox", feature = "ui-grid"))]
     fn inset_helpers_stretch_fixed_overlay_against_viewport() {
         let root = Node::container().w(50.0).h(50.0).with_child(
             Node::background(BtnStyle::default())
@@ -704,6 +714,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "ui-block")]
     fn fit_content_shrinks_block_while_size_auto_fills_available_width() {
         for (fit, expected_width) in [(true, 10), (false, 100)] {
             let background = Node::background(BtnStyle::default())
@@ -726,6 +737,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "ui-block")]
     fn percentage_sizes_respect_minimum_and_maximum_dimensions() {
         let root = Node::container().block().size(100, 80).with_children([
             label("percent").w_percent(50).h_percent(25),
@@ -746,6 +758,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "ui-flexbox")]
     fn self_auto_restores_container_stretch_alignment() {
         let root = Node::container()
             .flex_row()
@@ -849,6 +862,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "ui-flexbox")]
     fn click_and_typein_translation_and_clear() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         assert!(canvas.translate_clickid(&ClickId(99)).is_none());
@@ -939,6 +953,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "ui-flexbox")]
     fn keyed_buttons_keep_their_clickid_when_reordered() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         let btn = |label: &str, key: &str| {
@@ -984,6 +999,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "ui-flexbox")]
     fn background_leases_lower_clickid_than_its_children() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         let root = Node::background(BtnStyle::default().dark())
@@ -1026,6 +1042,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "ui-flexbox")]
     fn always_on_cascades_and_reconciles_changes() {
         let mut canvas = Canvas::<TestMsg>::new(ConnectionId(1));
         let root = Node::container().flex_col().with_children([
