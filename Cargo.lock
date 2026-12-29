@@ -1459,7 +1459,7 @@ dependencies = [
 name = "simple-outgauge"
 version = "0.1.0+unreleased"
 dependencies = [
- "outgauge",
+ "insim",
  "tracing",
  "tracing-subscriber",
 ]
@@ -1468,7 +1468,7 @@ dependencies = [
 name = "simple-outsim"
 version = "0.1.0+unreleased"
 dependencies = [
- "outsim",
+ "insim",
  "tracing",
  "tracing-subscriber",
 ]

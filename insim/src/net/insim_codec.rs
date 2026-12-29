@@ -88,11 +88,7 @@ impl Encoder for InsimCodec {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        WithRequestId,
-        identifiers::RequestId,
-        insim::{TinyType, Ver},
-    };
+    use crate::insim::Ver;
     #[test]
     fn incremental_decoding_and_exact_encoding() {
         let mut codec = InsimCodec;
@@ -127,8 +123,11 @@ mod tests {
             Some(Packet::Ver(Ver { insimver: 1, .. }))
         ));
     }
+    #[cfg(feature = "outsim")]
     #[test]
     fn queued_output_survives_encode_failure() {
+        use crate::{WithRequestId, identifiers::RequestId, insim::TinyType};
+
         let codec = InsimCodec;
         let mut output = BytesMut::new();
         codec

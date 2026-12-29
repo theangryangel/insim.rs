@@ -74,10 +74,16 @@ macro_rules! define_packet {
                 $variant($variant),
             )*
             /// OutGauge telemetry received from an attached UDP listener.
+            #[cfg(feature = "outgauge")]
+            #[cfg_attr(docsrs, doc(cfg(feature = "outgauge")))]
             Outgauge(outgauge::Outgauge),
             /// Original-format OutSim telemetry received from an attached UDP listener.
+            #[cfg(feature = "outsim")]
+            #[cfg_attr(docsrs, doc(cfg(feature = "outsim")))]
             Outsim(outsim::OutsimPack),
             /// Extended OutSim telemetry received from an attached UDP listener.
+            #[cfg(feature = "outsim")]
+            #[cfg_attr(docsrs, doc(cfg(feature = "outsim")))]
             Outsim2(Box<outsim::outsimpack2::OutsimPack2>),
             #[cfg(feature = "allow-unknown-packet")]
             /// Raw binary capture of an unknown packet.
@@ -94,7 +100,10 @@ macro_rules! define_packet {
                     $(
                         Self::$variant(inner) => inner.reqi = reqi,
                     )*
-                    Self::Outgauge(_) | Self::Outsim(_) | Self::Outsim2(_) => {},
+                    #[cfg(feature = "outgauge")]
+                    Self::Outgauge(_) => {},
+                    #[cfg(feature = "outsim")]
+                    Self::Outsim(_) | Self::Outsim2(_) => {},
                     #[cfg(feature = "allow-unknown-packet")]
                     Self::Unknown(_) => {},
                 }
@@ -109,7 +118,10 @@ macro_rules! define_packet {
                     $(
                         Self::$variant(inner) => Some(inner.reqi),
                     )*
-                    Self::Outgauge(_) | Self::Outsim(_) | Self::Outsim2(_) => None,
+                    #[cfg(feature = "outgauge")]
+                    Self::Outgauge(_) => None,
+                    #[cfg(feature = "outsim")]
+                    Self::Outsim(_) | Self::Outsim2(_) => None,
                     #[cfg(feature = "allow-unknown-packet")]
                     Self::Unknown(_) => None,
                 }
@@ -154,7 +166,13 @@ macro_rules! define_packet {
                             inner.encode(ctx)?;
                         },
                     )*
-                    Self::Outgauge(_) | Self::Outsim(_) | Self::Outsim2(_) => {
+                    #[cfg(feature = "outgauge")]
+                    Self::Outgauge(_) => {
+                        return Err(insim_core::EncodeErrorKind::NoVariantMatch { found: 0 }
+                            .context("telemetry cannot be sent as an InSim packet"));
+                    },
+                    #[cfg(feature = "outsim")]
+                    Self::Outsim(_) | Self::Outsim2(_) => {
                         return Err(insim_core::EncodeErrorKind::NoVariantMatch { found: 0 }
                             .context("telemetry cannot be sent as an InSim packet"));
                     },
@@ -331,6 +349,7 @@ define_packet!(
     Set = 70
 );
 
+#[cfg(feature = "outsim")]
 impl From<outsim::outsimpack2::OutsimPack2> for Packet {
     fn from(packet: outsim::outsimpack2::OutsimPack2) -> Self {
         Self::Outsim2(Box::new(packet))

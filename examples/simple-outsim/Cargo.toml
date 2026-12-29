@@ -9,7 +9,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-outsim = { path = "../../outsim", features = ["blocking"] }
+insim = { path = "../../insim", default-features = false, features = ["blocking", "outsim"] }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 tracing = { workspace = true }
 

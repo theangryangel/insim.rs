@@ -520,7 +520,6 @@ mod tests {
 
     use bytes::BytesMut;
     use insim_core::net::Encoder;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     use super::*;
     use crate::{
@@ -661,6 +660,7 @@ mod tests {
         session.flush().await.unwrap();
         assert_eq!(script.lock().unwrap().sent, [1, 3, 0, 0]);
     }
+    #[cfg(all(feature = "outgauge", feature = "outsim"))]
     #[test]
     fn udp_packet_reads_preserve_outgauge_and_both_outsim_formats() {
         use outsim::outsimpack2::OutSimOpts;
@@ -1047,8 +1047,11 @@ mod tests {
         }
         assert!(matches!(session.try_read(), Err(Error::Disconnected)));
     }
+    #[cfg(feature = "outgauge")]
     #[tokio::test]
     async fn tcp_handshake_retains_ver_and_attaches_a_mixed_udp_listener() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
         tokio::time::timeout(std::time::Duration::from_secs(3), async {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let stream = tokio::net::TcpStream::connect(listener.local_addr().unwrap())

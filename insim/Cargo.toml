@@ -19,14 +19,16 @@ all-features = true
 rustdoc-args = ["--cfg", "docrs"]
 
 [features]
-default = ["tokio", "blocking"]
+default = ["tokio", "blocking", "outgauge", "outsim"]
 allow-unknown-packet = []
-blocking = ["insim_core/blocking", "outgauge/blocking", "outsim/blocking"]
+outgauge = ["dep:outgauge"]
+outsim = ["dep:outsim"]
+blocking = ["insim_core/blocking", "outgauge?/blocking", "outsim?/blocking"]
 tokio = [
   "dep:tokio",
   "insim_core/tokio",
-  "outgauge/tokio",
-  "outsim/tokio",
+  "outgauge?/tokio",
+  "outsim?/tokio",
 ]
 # Helpers for testing code that uses a Session, such as `test::pair()`.
 test-util = ["tokio"]
@@ -35,16 +37,17 @@ serde = [
   "insim_core/serde",
   "indexmap/serde",
   "bytes/serde",
-  "outgauge/serde",
-  "outsim/serde",
+  "outgauge?/serde",
+  "outsim?/serde",
 ]
 glam = [
-  "insim_core/glam"
+  "insim_core/glam",
+  "outsim?/glam",
 ]
 
 [dependencies]
-outgauge = { path = "../outgauge", version = "0.1.0" }
-outsim = { path = "../outsim", version = "0.1.1" }
+outgauge = { path = "../outgauge", version = "0.1.0", optional = true }
+outsim = { path = "../outsim", version = "0.1.1", optional = true }
 bitflags = { workspace = true }
 bytes = { workspace = true }
 from_variants = { workspace = true }
