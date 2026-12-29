@@ -146,7 +146,7 @@ pub enum DirectorPhase {
 }
 
 /// Read-only snapshot of a [`Director`], exposed to services via
-/// [`Context::director`](crate::kitcar::Context::director).
+/// `Context::director`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct DirectorStatus<'a> {
     /// Current lobby phase.
@@ -160,7 +160,7 @@ pub struct DirectorStatus<'a> {
 }
 
 /// Steers a [`Director`], such as from a kitcar service via
-/// [`Effects::director`](crate::kitcar::Effects::director).
+/// `Effects::director`.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum DirectorCommand {

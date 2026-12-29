@@ -477,17 +477,20 @@ impl<Msg> Node<Msg> {
         self
     }
 
+    #[cfg(feature = "ui-block")]
     pub fn block(mut self) -> Self {
         self.style_mut().display = taffy::Display::Block;
         self
     }
 
+    #[cfg(feature = "ui-flexbox")]
     pub fn flex(mut self) -> Self {
         self.style_mut().display = taffy::Display::Flex;
         self
     }
 
     /// Flex, column.
+    #[cfg(feature = "ui-flexbox")]
     pub fn flex_col(mut self) -> Self {
         self.style_mut().display = taffy::Display::Flex;
         self.style_mut().flex_direction = taffy::FlexDirection::Column;
@@ -495,6 +498,7 @@ impl<Msg> Node<Msg> {
     }
 
     /// Flex, row.
+    #[cfg(feature = "ui-flexbox")]
     pub fn flex_row(mut self) -> Self {
         self.style_mut().display = taffy::Display::Flex;
         self.style_mut().flex_direction = taffy::FlexDirection::Row;
@@ -502,6 +506,7 @@ impl<Msg> Node<Msg> {
     }
 
     /// Flex, column reversed.
+    #[cfg(feature = "ui-flexbox")]
     pub fn flex_col_reverse(mut self) -> Self {
         self.style_mut().display = taffy::Display::Flex;
         self.style_mut().flex_direction = taffy::FlexDirection::ColumnReverse;
@@ -509,6 +514,7 @@ impl<Msg> Node<Msg> {
     }
 
     /// Flex, row reversed.
+    #[cfg(feature = "ui-flexbox")]
     pub fn flex_row_reverse(mut self) -> Self {
         self.style_mut().display = taffy::Display::Flex;
         self.style_mut().flex_direction = taffy::FlexDirection::RowReverse;
@@ -516,6 +522,7 @@ impl<Msg> Node<Msg> {
     }
 
     /// Space between items, both axes.
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn gap(mut self, val: impl Into<f64>) -> Self {
         let val = val.into() as f32;
         self.style_mut().gap = taffy::Size::length(val);
@@ -523,6 +530,7 @@ impl<Msg> Node<Msg> {
     }
 
     /// Horizontal space between items, whatever the flex direction.
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn gap_x(mut self, val: impl Into<f64>) -> Self {
         let val = val.into() as f32;
         self.style_mut().gap.width = taffy::LengthPercentage::length(val);
@@ -530,115 +538,137 @@ impl<Msg> Node<Msg> {
     }
 
     /// Vertical space between items, whatever the flex direction.
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn gap_y(mut self, val: impl Into<f64>) -> Self {
         let val = val.into() as f32;
         self.style_mut().gap.height = taffy::LengthPercentage::length(val);
         self
     }
 
+    #[cfg(feature = "ui-flexbox")]
     pub fn flex_grow(mut self, val: impl Into<f64>) -> Self {
         let val = val.into() as f32;
         self.style_mut().flex_grow = val;
         self
     }
 
+    #[cfg(feature = "ui-flexbox")]
     pub fn flex_shrink(mut self, val: impl Into<f64>) -> Self {
         let val = val.into() as f32;
         self.style_mut().flex_shrink = val;
         self
     }
 
+    #[cfg(feature = "ui-flexbox")]
     pub fn flex_wrap(mut self) -> Self {
         self.style_mut().flex_wrap = taffy::FlexWrap::Wrap;
         self
     }
 
+    #[cfg(feature = "ui-flexbox")]
     pub fn flex_nowrap(mut self) -> Self {
         self.style_mut().flex_wrap = taffy::FlexWrap::NoWrap;
         self
     }
 
+    #[cfg(feature = "ui-flexbox")]
     pub fn flex_wrap_reverse(mut self) -> Self {
         self.style_mut().flex_wrap = taffy::FlexWrap::WrapReverse;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn items_start(mut self) -> Self {
         self.style_mut().align_items = taffy::AlignItems::START;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn items_end(mut self) -> Self {
         self.style_mut().align_items = taffy::AlignItems::END;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn items_center(mut self) -> Self {
         self.style_mut().align_items = taffy::AlignItems::CENTER;
         self
     }
 
     /// Stretch `auto`-sized children across the cross axis.
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn items_stretch(mut self) -> Self {
         self.style_mut().align_items = taffy::AlignItems::STRETCH;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn items_baseline(mut self) -> Self {
         self.style_mut().align_items = taffy::AlignItems::BASELINE;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn justify_start(mut self) -> Self {
         self.style_mut().justify_content = taffy::JustifyContent::START;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn justify_end(mut self) -> Self {
         self.style_mut().justify_content = taffy::JustifyContent::END;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn justify_center(mut self) -> Self {
         self.style_mut().justify_content = taffy::JustifyContent::CENTER;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn justify_between(mut self) -> Self {
         self.style_mut().justify_content = taffy::JustifyContent::SPACE_BETWEEN;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
     pub fn justify_around(mut self) -> Self {
         self.style_mut().justify_content = taffy::JustifyContent::SPACE_AROUND;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid", feature = "ui-block"))]
     pub fn content_start(mut self) -> Self {
         self.style_mut().align_content = taffy::AlignContent::START;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid", feature = "ui-block"))]
     pub fn content_end(mut self) -> Self {
         self.style_mut().align_content = taffy::AlignContent::END;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid", feature = "ui-block"))]
     pub fn content_around(mut self) -> Self {
         self.style_mut().align_content = taffy::AlignContent::SPACE_AROUND;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid", feature = "ui-block"))]
     pub fn content_between(mut self) -> Self {
         self.style_mut().align_content = taffy::AlignContent::SPACE_BETWEEN;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid", feature = "ui-block"))]
     pub fn content_evenly(mut self) -> Self {
         self.style_mut().align_content = taffy::AlignContent::SPACE_EVENLY;
         self
     }
 
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid", feature = "ui-block"))]
     pub fn content_stretch(mut self) -> Self {
         self.style_mut().align_content = taffy::AlignContent::STRETCH;
         self
@@ -973,6 +1003,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "ui-grid")]
     fn with_style_and_composite_helpers_compose_without_clobbering() {
         let spacing = 3.0;
         let node: Node<TestMsg> = Node::container()

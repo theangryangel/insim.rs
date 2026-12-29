@@ -2,12 +2,15 @@
 
 mod dispatch;
 mod lifecycle;
+#[cfg(feature = "ui")]
 mod render;
 mod run;
 #[cfg(test)]
 mod tests;
 
-use std::time::{Duration, Instant};
+#[cfg(feature = "ui")]
+use std::time::Duration;
+use std::time::Instant;
 
 use insim::net::{self, Session, Tokio};
 use tokio::{
@@ -21,18 +24,20 @@ use crate::{
     director::{Director, DirectorCommand},
     kitcar::{
         error::HostError,
-        service::{AnyMsg, Context, ErasedService, Pools, Service, Typed},
+        service::{AnyMsg, Context, ErasedService, Service, Typed},
         task::TaskRequest,
     },
-    timers::{self, JobId, Timers},
-    ui::Delivery,
+    timers::{JobId, Timers},
     world::World,
 };
+#[cfg(feature = "ui")]
+use crate::{kitcar::service::Pools, ui::Delivery};
 
 /// Bound on the outgoing queue and on packets waiting for the host.
 const CAPACITY: usize = 256;
 
 /// Buttons are redrawn at most this often, however fast inputs arrive.
+#[cfg(feature = "ui")]
 const FRAME: Duration = Duration::from_millis(50);
 
 /// A message from work the host started, on its way back.
@@ -40,6 +45,7 @@ enum Fired {
     /// From a service's or the director's own timers and tasks.
     Job { owner: u64, job: JobId, msg: AnyMsg },
     /// From a component on one of a service's screens.
+    #[cfg(feature = "ui")]
     Ui { owner: u64, delivery: Delivery },
 }
 
@@ -111,8 +117,10 @@ impl Host {
             results_tx,
             task_requests,
             next_id: 0,
+            #[cfg(feature = "ui")]
             pools: Pools::new(),
-            last_render: timers::now(),
+            #[cfg(feature = "ui")]
+            last_render: crate::timers::now(),
         };
         let task = tokio::spawn(async move {
             let result = host.run(command_rx, results_rx, task_request_rx).await;
@@ -281,6 +289,8 @@ struct Loop {
     results_tx: mpsc::UnboundedSender<Fired>,
     task_requests: mpsc::Sender<TaskRequest>,
     next_id: u64,
+    #[cfg(feature = "ui")]
     pools: Pools,
+    #[cfg(feature = "ui")]
     last_render: Instant,
 }

@@ -59,8 +59,8 @@
 //!
 //! kitcar targets multiplayer servers. The local connection (UCID 0) is the
 //! server, never a player: it gets no views, and [`World::connections`] leaves
-//! it out. Local and single-player tools can drive a [`crate::ui::Canvas`] or
-//! [`crate::ui::Screen`] directly.
+//! it out. Local and single-player tools can drive a `ui::Canvas` or
+//! `ui::Screen` directly.
 //!
 //! [`World`]: crate::world::World
 //! [`Router`]: services::router::Router

@@ -9,20 +9,62 @@ license.workspace = true
 homepage.workspace = true
 publish = false  # XXX: remove when we're comfortable releasing
 
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true
 
+[features]
+default = [
+  "chat",
+  "commands",
+  "director",
+  "kitcar",
+  "timers",
+  "ui",
+  "ui-block",
+  "ui-flexbox",
+  "world",
+]
+
+commands = ["dep:insim"]
+chat = ["dep:insim", "dep:insim_extra_macros", "dep:thiserror"]
+world = ["dep:insim"]
+director = ["commands", "world", "dep:insim", "dep:tracing"]
+timers = ["dep:futures", "dep:tokio"]
+
+ui = ["timers", "dep:fixedbitset", "dep:insim", "dep:taffy", "dep:tracing"]
+ui-block = ["ui", "taffy/block_layout"]
+ui-flexbox = ["ui", "taffy/flexbox"]
+ui-grid = ["ui", "taffy/grid"]
+
+kitcar = [
+  "director",
+  "timers",
+  "world",
+  "dep:futures",
+  "dep:insim",
+  "insim/tokio",
+  "dep:thiserror",
+  "dep:tokio",
+  "dep:tracing",
+]
+
 [dependencies]
-insim = { path = "../insim", features = ["tokio"] }
-insim_extra_macros = { path = "../insim_extra_macros" }
-tokio = { workspace = true, features = ["time", "sync", "rt", "macros"] }
-futures = { workspace = true }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-fixedbitset = { workspace = true }
-taffy = "0.17"
-multi_index_map = "0.16"
+insim = { path = "../insim", default-features = false, optional = true }
+insim_extra_macros = { path = "../insim_extra_macros", optional = true }
+tokio = { workspace = true, features = ["time", "sync", "rt", "macros"], optional = true }
+futures = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
+fixedbitset = { workspace = true, optional = true }
+taffy = { version = "0.17", default-features = false, features = ["std", "taffy_tree"], optional = true }
 
 [dev-dependencies]
 insim = { path = "../insim", features = ["test-util"] }
 tokio = { workspace = true, features = ["time", "sync", "rt", "macros", "net", "test-util"] }
+
+[[test]]
+name = "chat_command"
+required-features = ["chat"]

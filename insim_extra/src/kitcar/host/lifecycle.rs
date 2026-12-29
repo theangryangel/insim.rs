@@ -11,8 +11,11 @@ impl Loop {
         );
         self.services[index].slot.stopping = true;
         self.deliver(index, Input::Stopping).await;
-        let buttons = self.services[index].service.clear(&mut self.pools);
-        self.send_all(buttons).await;
+        #[cfg(feature = "ui")]
+        {
+            let buttons = self.services[index].service.clear(&mut self.pools);
+            self.send_all(buttons).await;
+        }
         drop(self.services.remove(index));
     }
 

@@ -3,7 +3,7 @@
 //!
 //! [`WorldEvent`] wraps one payload struct per variant. The structs stand on
 //! their own so code can ask for exactly the one it cares about, as kitcar's
-//! [`Router::on`](crate::kitcar::services::router::Router::on) does.
+//! `Router::on` does.
 
 use insim::{
     core::{game_version::GameVersion, track::Track, vehicle::Vehicle},

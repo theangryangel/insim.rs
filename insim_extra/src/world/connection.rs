@@ -8,8 +8,8 @@ use std::net::Ipv4Addr;
 
 use insim::{
     core::vehicle::Vehicle,
-    identifiers::ConnectionId,
-    insim::{Mst, PenaltyInfo, Plc, PlcAllowedCarsSet},
+    identifiers::{ConnectionId, PlayerId},
+    insim::{Mst, PenaltyInfo, PlayerFlags, PlayerType, Plc, PlcAllowedCarsSet},
 };
 
 /// A connection, as tracked by [`World`](crate::world::World). Admin commands
@@ -32,41 +32,24 @@ pub struct ConnectionInfo {
     pub selected_vehicle: Option<Vehicle>,
 }
 
-// XXX: `MultiIndexMap` generates undocumentable items, so `missing_docs` is
-// off for this module only.
-#[allow(missing_docs)]
-mod player_info {
-    use insim::{
-        core::vehicle::Vehicle,
-        identifiers::{ConnectionId, PlayerId},
-        insim::{PlayerFlags, PlayerType},
-    };
-    use multi_index_map::MultiIndexMap;
-
-    /// A player (a car on track), as tracked by [`crate::world::World`].
-    #[derive(MultiIndexMap, Debug, Clone)]
-    pub struct PlayerInfo {
-        /// PLID.
-        #[multi_index(hashed_unique)]
-        pub plid: PlayerId,
-        /// UCID of the controlling connection.
-        #[multi_index(hashed_non_unique)]
-        pub ucid: ConnectionId,
-        /// Vehicle.
-        pub vehicle: Vehicle,
-        /// AI, female, remote and so on.
-        pub ptype: PlayerType,
-        /// Driver aids and setup flags.
-        pub flags: PlayerFlags,
-        /// In the pit lane.
-        pub in_pitlane: bool,
-        /// Display name at join.
-        pub pname: String,
-    }
+/// A player (a car on track), as tracked by [`World`](crate::world::World).
+#[derive(Debug, Clone)]
+pub struct PlayerInfo {
+    /// PLID.
+    pub plid: PlayerId,
+    /// UCID of the controlling connection.
+    pub ucid: ConnectionId,
+    /// Vehicle.
+    pub vehicle: Vehicle,
+    /// AI, female, remote and so on.
+    pub ptype: PlayerType,
+    /// Driver aids and setup flags.
+    pub flags: PlayerFlags,
+    /// In the pit lane.
+    pub in_pitlane: bool,
+    /// Display name at join.
+    pub pname: String,
 }
-
-pub(crate) use player_info::MultiIndexPlayerInfoMap;
-pub use player_info::PlayerInfo;
 
 impl ConnectionInfo {
     /// `/kick`.

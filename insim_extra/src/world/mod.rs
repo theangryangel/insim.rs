@@ -56,7 +56,6 @@ pub mod event;
 pub mod game;
 pub mod race;
 
-use connection::MultiIndexPlayerInfoMap;
 pub use connection::{ConnectionInfo, PlayerInfo};
 pub use event::WorldEvent;
 use event::{
@@ -81,7 +80,7 @@ use race::{EntrantId, EntrantState, RaceState};
 #[derive(Default)]
 pub struct World {
     pub(crate) connections: HashMap<ConnectionId, ConnectionInfo>,
-    players: MultiIndexPlayerInfoMap,
+    players: HashMap<PlayerId, PlayerInfo>,
     /// LFS.net username to last seen display name. Survives `Cnl`.
     last_known_names: HashMap<String, String>,
 
@@ -129,7 +128,11 @@ impl World {
 
     fn apply_cnl(&mut self, cnl: &Cnl) -> (Option<ConnectionInfo>, Vec<PlayerInfo>) {
         let info = self.connections.remove(&cnl.ucid);
-        let left = self.players.remove_by_ucid(&cnl.ucid);
+        let left = self
+            .players
+            .extract_if(|_, p| p.ucid == cnl.ucid)
+            .map(|(_, p)| p)
+            .collect();
         (info, left)
     }
 
@@ -166,54 +169,44 @@ impl World {
             in_pitlane: false,
             pname: npl.pname.clone(),
         };
-        // Upsert: LFS re-announces players in reply to `TINY_NPL`, and the
-        // unique `plid` index would panic on a blind `insert`. Still return
+        // Upsert: LFS re-announces players in reply to `TINY_NPL`. Still return
         // `Some` for a re-announce: a session restart clears race state but not
         // this map, so the race layer needs the join to recreate the entrant.
-        let _ = self.players.remove_by_plid(&npl.plid);
-        let _ = self.players.insert(player.clone());
+        let _ = self.players.insert(npl.plid, player.clone());
         if npl.nump == 0 { None } else { Some(player) }
     }
 
     fn apply_pll(&mut self, pll: &Pll) -> Option<PlayerInfo> {
-        self.players.remove_by_plid(&pll.plid)
+        self.players.remove(&pll.plid)
     }
 
     fn apply_toc(&mut self, toc: &Toc) -> Option<(PlayerInfo, PlayerInfo)> {
-        let before = self.players.get_by_plid(&toc.plid)?.clone();
-        let after = self
-            .players
-            .modify_by_plid(&toc.plid, |p| p.ucid = toc.newucid)?
-            .clone();
-        Some((before, after))
+        let player = self.players.get_mut(&toc.plid)?;
+        let before = player.clone();
+        player.ucid = toc.newucid;
+        Some((before, player.clone()))
     }
 
     fn apply_pfl(&mut self, pfl: &Pfl) {
-        let _ = self
-            .players
-            .modify_by_plid(&pfl.plid, |p| p.flags = pfl.flags);
+        if let Some(player) = self.players.get_mut(&pfl.plid) {
+            player.flags = pfl.flags;
+        }
     }
 
     fn apply_pla(&mut self, pla: &Pla) {
-        let _ = self.players.modify_by_plid(&pla.plid, |p| {
+        if let Some(player) = self.players.get_mut(&pla.plid) {
             if pla.entered_pitlane() {
-                p.in_pitlane = true;
+                player.in_pitlane = true;
             }
             if pla.exited_pitlane() {
-                p.in_pitlane = false;
+                player.in_pitlane = false;
             }
-        });
+        }
     }
 
     fn apply_tiny_clr(&mut self, tiny: &Tiny) -> Vec<PlayerInfo> {
         if matches!(tiny.subt, TinyType::Clr) {
-            let players = self
-                .players
-                .iter()
-                .map(|(_, player)| player.clone())
-                .collect();
-            self.players.clear();
-            players
+            self.players.drain().map(|(_, player)| player).collect()
         } else {
             Vec::new()
         }
@@ -403,7 +396,7 @@ fn dispatch(inner: &mut World, packet: &insim::Packet, events: &mut Vec<WorldEve
         },
         Packet::Npl(npl) => {
             let existing = npl.reqi.0 != 0;
-            let known = inner.players.get_by_plid(&npl.plid).is_some();
+            let known = inner.players.contains_key(&npl.plid);
             if let Some(info) = inner.apply_npl(npl) {
                 // The race layer always sees the join: after a session restart it
                 // recreates entrants from these re-announcements.
@@ -428,7 +421,7 @@ fn dispatch(inner: &mut World, packet: &insim::Packet, events: &mut Vec<WorldEve
         Packet::Pfl(pfl) => inner.apply_pfl(pfl),
         Packet::Pla(pla) => inner.apply_pla(pla),
         Packet::Plp(plp) => {
-            if let Some(p) = inner.players.get_by_plid(&plp.plid).cloned() {
+            if let Some(p) = inner.players.get(&plp.plid).cloned() {
                 events.push(WorldEvent::PlayerTeleportedToPits(PlayerTeleportedToPits(
                     p,
                 )));
@@ -646,7 +639,7 @@ impl World {
 
     /// All players.
     pub fn players(&self) -> impl Iterator<Item = &PlayerInfo> {
-        self.players.iter().map(|(_, p)| p)
+        self.players.values()
     }
 
     /// Number of players.
@@ -656,7 +649,7 @@ impl World {
 
     /// One player by PLID.
     pub fn player(&self, plid: PlayerId) -> Option<&PlayerInfo> {
-        self.players.get_by_plid(&plid)
+        self.players.get(&plid)
     }
 
     /// The players a connection controls.

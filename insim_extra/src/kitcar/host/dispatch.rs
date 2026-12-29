@@ -6,6 +6,8 @@ use std::{collections::VecDeque, time::Instant};
 use insim::Packet;
 
 use super::{Loop, context};
+#[cfg(feature = "ui")]
+use crate::ui::Delivery;
 use crate::{
     director::DirectorOutput,
     kitcar::{
@@ -14,7 +16,6 @@ use crate::{
         service::{AnyMsg, Input},
     },
     timers::{self, Job},
-    ui::Delivery,
     world::Applied,
 };
 
@@ -56,6 +57,7 @@ impl Loop {
                 self.deliver(index, Input::Director(*event)).await;
             }
         }
+        #[cfg(feature = "ui")]
         if let Packet::Cnl(cnl) = &packet {
             // Click ids are per connection, so a reused UCID starts fresh.
             let _ = self.pools.remove(&cnl.ucid);
@@ -77,14 +79,18 @@ impl Loop {
     async fn deliver_once(&mut self, index: usize, input: Input<AnyMsg>, now: Instant) {
         let effects = {
             let cx = context(&self.world, &self.director, now);
-            self.services[index]
-                .service
-                .update(input, &cx, &mut self.pools)
+            self.services[index].service.update(
+                input,
+                &cx,
+                #[cfg(feature = "ui")]
+                &mut self.pools,
+            )
         };
         self.apply(index, effects, now).await;
     }
 
     /// Hand a component's task or timer result to its screen.
+    #[cfg(feature = "ui")]
     pub(super) async fn deliver_ui(&mut self, index: usize, delivery: Delivery) {
         let now = timers::now();
         let effects = {
@@ -149,6 +155,7 @@ impl Loop {
                     );
                 },
                 Effect::Job(job) => self.run_job(index, job, now),
+                #[cfg(feature = "ui")]
                 Effect::Send { ucid, key, msg } => {
                     let more = {
                         let cx = context(&self.world, &self.director, now);
