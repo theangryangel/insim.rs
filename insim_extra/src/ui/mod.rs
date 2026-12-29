@@ -44,9 +44,8 @@
 //!
 //! # Layout builders
 //!
-//! Layout is Taffy, so it follows CSS block, flex and grid rules. Reach for
-//! `with_style` when a builder is missing. `gap_x` and `gap_y` stay horizontal and vertical
-//! whatever the flex direction.
+//! Layout is Taffy, so it follows CSS block, flex and grid rules. `gap_x` and
+//! `gap_y` stay horizontal and vertical whatever the flex direction.
 //!
 //! Percentage heights need a definite height on the container; an `auto`
 //! height gives `h_percent` nothing to work from. Content sizing (`fit_content` and
@@ -66,11 +65,14 @@ mod component;
 pub mod components;
 mod effects;
 pub mod id_pool;
+mod layout;
 mod node;
 
 pub use canvas::{Canvas, CanvasDiff};
 pub use component::{Child, Component, Delivery, Key, Outbox, Screen, Ui};
 pub use effects::Effects;
+#[cfg(feature = "ui-grid")]
+pub use node::GridTrack;
 pub use node::{Action, Node};
 
 /// Empty container, handy as a layout root.
@@ -94,6 +96,12 @@ pub fn col<Msg>(children: impl IntoIterator<Item = node::Node<Msg>>) -> node::No
         .flex()
         .flex_col()
         .with_children(children)
+}
+
+/// CSS Grid container: `container().grid().with_children(children)`.
+#[cfg(feature = "ui-grid")]
+pub fn grid<Msg>(children: impl IntoIterator<Item = node::Node<Msg>>) -> node::Node<Msg> {
+    node::Node::container().grid().with_children(children)
 }
 
 /// Filled background with no text.

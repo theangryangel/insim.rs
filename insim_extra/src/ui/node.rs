@@ -106,11 +106,115 @@ impl<Msg> std::fmt::Debug for NodeKind<Msg> {
     }
 }
 
+/// A track sizing function for CSS Grid columns and rows.
+#[cfg(feature = "ui-grid")]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GridTrack(taffy::TrackSizingFunction);
+
+#[cfg(feature = "ui-grid")]
+impl GridTrack {
+    /// Fixed size in UI units.
+    pub fn fixed(val: impl Into<f64>) -> Self {
+        let val = val.into() as f32;
+        Self(taffy::MinMax {
+            min: taffy::MinTrackSizingFunction::length(val),
+            max: taffy::MaxTrackSizingFunction::length(val),
+        })
+    }
+
+    /// Percentage of the grid container's size: `50` is 50%.
+    pub fn percent(val: impl Into<f64>) -> Self {
+        let val = (val.into() / 100.0) as f32;
+        Self(taffy::MinMax {
+            min: taffy::MinTrackSizingFunction::percent(val),
+            max: taffy::MaxTrackSizingFunction::percent(val),
+        })
+    }
+
+    /// Flexible share of the remaining space (`1fr`, `2fr`, ...).
+    pub fn fr(val: impl Into<f64>) -> Self {
+        Self(taffy::MinMax {
+            min: taffy::MinTrackSizingFunction::auto(),
+            max: taffy::MaxTrackSizingFunction::fr(val.into() as f32),
+        })
+    }
+
+    /// Automatic track sizing.
+    pub fn auto() -> Self {
+        Self(taffy::MinMax {
+            min: taffy::MinTrackSizingFunction::auto(),
+            max: taffy::MaxTrackSizingFunction::auto(),
+        })
+    }
+
+    /// Size to the largest minimum content contribution of items in the track.
+    pub fn min_content() -> Self {
+        Self(taffy::MinMax {
+            min: taffy::MinTrackSizingFunction::min_content(),
+            max: taffy::MaxTrackSizingFunction::min_content(),
+        })
+    }
+
+    /// Size to the largest maximum content contribution of items in the track.
+    pub fn max_content() -> Self {
+        Self(taffy::MinMax {
+            min: taffy::MinTrackSizingFunction::max_content(),
+            max: taffy::MaxTrackSizingFunction::max_content(),
+        })
+    }
+
+    /// Size range between `min` and `max` (`minmax(min, max)`).
+    pub fn minmax(min: Self, max: Self) -> Self {
+        Self(taffy::MinMax {
+            min: min.0.min,
+            max: max.0.max,
+        })
+    }
+}
+
+#[cfg(feature = "ui-grid")]
+fn repeat_fr(count: u16) -> Vec<taffy::GridTemplateComponent<String>> {
+    if count == 0 {
+        return Vec::new();
+    }
+    vec![taffy::GridTemplateComponent::Repeat(
+        taffy::GridTemplateRepetition {
+            count: taffy::RepetitionCount::Count(count),
+            tracks: vec![GridTrack::fr(1).0],
+            line_names: Vec::new(),
+        },
+    )]
+}
+
+#[cfg(feature = "ui-grid")]
+fn set_grid_span(line: &mut taffy::Line<taffy::GridPlacement>, count: u16) {
+    if matches!(line.start, taffy::GridPlacement::Auto) {
+        line.start = taffy::GridPlacement::Span(count);
+        line.end = taffy::GridPlacement::Auto;
+    } else {
+        line.end = taffy::GridPlacement::Span(count);
+    }
+}
+
+#[cfg(feature = "ui-grid")]
+fn set_grid_start(line: &mut taffy::Line<taffy::GridPlacement>, index: i16) {
+    if let taffy::GridPlacement::Span(span) = line.start
+        && matches!(line.end, taffy::GridPlacement::Auto)
+    {
+        line.end = taffy::GridPlacement::Span(span);
+    }
+    line.start = taffy::GridPlacement::Line(index.into());
+}
+
 #[derive(Debug, Clone)]
 pub struct Node<Msg> {
-    pub(super) style: Option<taffy::Style>,
+    pub(super) style: Option<Box<taffy::Style>>,
     pub(super) kind: NodeKind<Msg>,
     pub(super) always_on: bool,
+}
+
+fn get_or_init_style(style: &mut Option<Box<taffy::Style>>) -> &mut taffy::Style {
+    style.get_or_insert_with(|| Box::new(taffy::Style::default()))
 }
 
 impl<Msg> Node<Msg> {
@@ -297,19 +401,8 @@ impl<Msg> Node<Msg> {
         }
     }
 
-    pub fn style(&self) -> Option<&taffy::Style> {
-        self.style.as_ref()
-    }
-
-    pub fn style_mut(&mut self) -> &mut taffy::Style {
-        self.style.get_or_insert_with(Default::default)
-    }
-
-    /// Edit the Taffy style directly, for anything without a builder. Earlier
-    /// builder steps are kept.
-    pub fn with_style(mut self, f: impl FnOnce(&mut taffy::Style)) -> Self {
-        f(self.style_mut());
-        self
+    fn style_mut(&mut self) -> &mut taffy::Style {
+        get_or_init_style(&mut self.style)
     }
 
     /// In normal flow, insets ignored. The default.
@@ -446,15 +539,34 @@ impl<Msg> Node<Msg> {
         self
     }
 
+    /// Full width (`100%` of the container).
+    pub fn w_full(self) -> Self {
+        self.w_percent(100)
+    }
+
     /// Minimum width.
     pub fn min_w(mut self, val: impl Into<f64>) -> Self {
         self.style_mut().min_size.width = taffy::LengthPercentageAuto::length(val.into() as f32);
         self
     }
 
+    /// Minimum width as a percentage of the container's: `50` is 50%.
+    pub fn min_w_percent(mut self, val: impl Into<f64>) -> Self {
+        self.style_mut().min_size.width =
+            taffy::LengthPercentageAuto::percent((val.into() / 100.0) as f32);
+        self
+    }
+
     /// Maximum width.
     pub fn max_w(mut self, val: impl Into<f64>) -> Self {
         self.style_mut().max_size.width = taffy::LengthPercentageAuto::length(val.into() as f32);
+        self
+    }
+
+    /// Maximum width as a percentage of the container's: `50` is 50%.
+    pub fn max_w_percent(mut self, val: impl Into<f64>) -> Self {
+        self.style_mut().max_size.width =
+            taffy::LengthPercentageAuto::percent((val.into() / 100.0) as f32);
         self
     }
 
@@ -465,9 +577,26 @@ impl<Msg> Node<Msg> {
         self
     }
 
+    /// Full height (`100%` of the container). The container needs a definite height.
+    pub fn h_full(self) -> Self {
+        self.h_percent(100)
+    }
+
+    /// Full width and height (`100%` of the container).
+    pub fn size_full(self) -> Self {
+        self.w_full().h_full()
+    }
+
     /// Minimum height.
     pub fn min_h(mut self, val: impl Into<f64>) -> Self {
         self.style_mut().min_size.height = taffy::LengthPercentageAuto::length(val.into() as f32);
+        self
+    }
+
+    /// Minimum height as a percentage of the container's: `50` is 50%.
+    pub fn min_h_percent(mut self, val: impl Into<f64>) -> Self {
+        self.style_mut().min_size.height =
+            taffy::LengthPercentageAuto::percent((val.into() / 100.0) as f32);
         self
     }
 
@@ -477,9 +606,195 @@ impl<Msg> Node<Msg> {
         self
     }
 
+    /// Maximum height as a percentage of the container's: `50` is 50%.
+    pub fn max_h_percent(mut self, val: impl Into<f64>) -> Self {
+        self.style_mut().max_size.height =
+            taffy::LengthPercentageAuto::percent((val.into() / 100.0) as f32);
+        self
+    }
+
+    /// Preferred width-to-height ratio (`width / height`).
+    pub fn aspect_ratio(mut self, ratio: impl Into<f64>) -> Self {
+        self.style_mut().aspect_ratio = Some(ratio.into() as f32);
+        self
+    }
+
     #[cfg(feature = "ui-block")]
     pub fn block(mut self) -> Self {
         self.style_mut().display = taffy::Display::Block;
+        self
+    }
+
+    /// CSS Grid container.
+    #[cfg(feature = "ui-grid")]
+    pub fn grid(mut self) -> Self {
+        self.style_mut().display = taffy::Display::Grid;
+        self
+    }
+
+    /// CSS Grid container with `count` equal (`1fr`) columns.
+    #[cfg(feature = "ui-grid")]
+    pub fn grid_cols(mut self, count: u16) -> Self {
+        let style = self.style_mut();
+        style.display = taffy::Display::Grid;
+        style.grid_template_columns = repeat_fr(count);
+        self
+    }
+
+    /// CSS Grid container with `count` equal (`1fr`) rows.
+    #[cfg(feature = "ui-grid")]
+    pub fn grid_rows(mut self, count: u16) -> Self {
+        let style = self.style_mut();
+        style.display = taffy::Display::Grid;
+        style.grid_template_rows = repeat_fr(count);
+        self
+    }
+
+    /// CSS Grid container with explicit column tracks.
+    #[cfg(feature = "ui-grid")]
+    pub fn grid_template_cols(mut self, tracks: impl IntoIterator<Item = GridTrack>) -> Self {
+        let style = self.style_mut();
+        style.display = taffy::Display::Grid;
+        style.grid_template_columns = tracks
+            .into_iter()
+            .map(|track| taffy::GridTemplateComponent::Single(track.0))
+            .collect();
+        self
+    }
+
+    /// CSS Grid container with explicit row tracks.
+    #[cfg(feature = "ui-grid")]
+    pub fn grid_template_rows(mut self, tracks: impl IntoIterator<Item = GridTrack>) -> Self {
+        let style = self.style_mut();
+        style.display = taffy::Display::Grid;
+        style.grid_template_rows = tracks
+            .into_iter()
+            .map(|track| taffy::GridTemplateComponent::Single(track.0))
+            .collect();
+        self
+    }
+
+    /// Size of implicitly created grid columns.
+    #[cfg(feature = "ui-grid")]
+    pub fn grid_auto_cols(mut self, track: GridTrack) -> Self {
+        self.style_mut().grid_auto_columns = vec![track.0];
+        self
+    }
+
+    /// Size of implicitly created grid rows.
+    #[cfg(feature = "ui-grid")]
+    pub fn grid_auto_rows(mut self, track: GridTrack) -> Self {
+        self.style_mut().grid_auto_rows = vec![track.0];
+        self
+    }
+
+    /// Fill grid items row by row (the default).
+    #[cfg(feature = "ui-grid")]
+    pub fn grid_flow_row(mut self) -> Self {
+        self.style_mut().grid_auto_flow = taffy::GridAutoFlow::Row;
+        self
+    }
+
+    /// Fill grid items column by column.
+    #[cfg(feature = "ui-grid")]
+    pub fn grid_flow_col(mut self) -> Self {
+        self.style_mut().grid_auto_flow = taffy::GridAutoFlow::Column;
+        self
+    }
+
+    /// Fill grid items row by row, backfilling earlier gaps.
+    #[cfg(feature = "ui-grid")]
+    pub fn grid_flow_row_dense(mut self) -> Self {
+        self.style_mut().grid_auto_flow = taffy::GridAutoFlow::RowDense;
+        self
+    }
+
+    /// Fill grid items column by column, backfilling earlier gaps.
+    #[cfg(feature = "ui-grid")]
+    pub fn grid_flow_col_dense(mut self) -> Self {
+        self.style_mut().grid_auto_flow = taffy::GridAutoFlow::ColumnDense;
+        self
+    }
+
+    /// Span `count` grid columns. Composes with [`col_start`](Self::col_start).
+    #[cfg(feature = "ui-grid")]
+    pub fn col_span(mut self, count: u16) -> Self {
+        set_grid_span(&mut self.style_mut().grid_column, count);
+        self
+    }
+
+    /// Span every explicit column (`1 / -1`).
+    #[cfg(feature = "ui-grid")]
+    pub fn col_span_full(mut self) -> Self {
+        self.style_mut().grid_column = taffy::Line {
+            start: taffy::GridPlacement::Line(1.into()),
+            end: taffy::GridPlacement::Line((-1).into()),
+        };
+        self
+    }
+
+    /// Start at grid column line `line` (1-based; negative counts from the end).
+    #[cfg(feature = "ui-grid")]
+    pub fn col_start(mut self, line: i16) -> Self {
+        set_grid_start(&mut self.style_mut().grid_column, line);
+        self
+    }
+
+    /// End at grid column line `line` (1-based; negative counts from the end).
+    #[cfg(feature = "ui-grid")]
+    pub fn col_end(mut self, line: i16) -> Self {
+        self.style_mut().grid_column.end = taffy::GridPlacement::Line(line.into());
+        self
+    }
+
+    /// Reset column placement to automatic.
+    #[cfg(feature = "ui-grid")]
+    pub fn col_auto(mut self) -> Self {
+        self.style_mut().grid_column = taffy::Line {
+            start: taffy::GridPlacement::Auto,
+            end: taffy::GridPlacement::Auto,
+        };
+        self
+    }
+
+    /// Span `count` grid rows. Composes with [`row_start`](Self::row_start).
+    #[cfg(feature = "ui-grid")]
+    pub fn row_span(mut self, count: u16) -> Self {
+        set_grid_span(&mut self.style_mut().grid_row, count);
+        self
+    }
+
+    /// Span every explicit row (`1 / -1`).
+    #[cfg(feature = "ui-grid")]
+    pub fn row_span_full(mut self) -> Self {
+        self.style_mut().grid_row = taffy::Line {
+            start: taffy::GridPlacement::Line(1.into()),
+            end: taffy::GridPlacement::Line((-1).into()),
+        };
+        self
+    }
+
+    /// Start at grid row line `line` (1-based; negative counts from the end).
+    #[cfg(feature = "ui-grid")]
+    pub fn row_start(mut self, line: i16) -> Self {
+        set_grid_start(&mut self.style_mut().grid_row, line);
+        self
+    }
+
+    /// End at grid row line `line` (1-based; negative counts from the end).
+    #[cfg(feature = "ui-grid")]
+    pub fn row_end(mut self, line: i16) -> Self {
+        self.style_mut().grid_row.end = taffy::GridPlacement::Line(line.into());
+        self
+    }
+
+    /// Reset row placement to automatic.
+    #[cfg(feature = "ui-grid")]
+    pub fn row_auto(mut self) -> Self {
+        self.style_mut().grid_row = taffy::Line {
+            start: taffy::GridPlacement::Auto,
+            end: taffy::GridPlacement::Auto,
+        };
         self
     }
 
@@ -556,6 +871,47 @@ impl<Msg> Node<Msg> {
     pub fn flex_shrink(mut self, val: impl Into<f64>) -> Self {
         let val = val.into() as f32;
         self.style_mut().flex_shrink = val;
+        self
+    }
+
+    /// Initial main-axis size before growing or shrinking.
+    #[cfg(feature = "ui-flexbox")]
+    pub fn flex_basis(mut self, val: impl Into<f64>) -> Self {
+        self.style_mut().flex_basis = taffy::Dimension::length(val.into() as f32);
+        self
+    }
+
+    /// Automatic flex basis.
+    #[cfg(feature = "ui-flexbox")]
+    pub fn flex_basis_auto(mut self) -> Self {
+        self.style_mut().flex_basis = taffy::Dimension::auto();
+        self
+    }
+
+    /// Initial main-axis size as a percentage of the container: `50` is 50%.
+    #[cfg(feature = "ui-flexbox")]
+    pub fn flex_basis_percent(mut self, val: impl Into<f64>) -> Self {
+        self.style_mut().flex_basis = taffy::Dimension::percent((val.into() / 100.0) as f32);
+        self
+    }
+
+    /// Grow and shrink from a zero basis (`flex: 1 1 0`).
+    #[cfg(feature = "ui-flexbox")]
+    pub fn flex_1(mut self) -> Self {
+        let style = self.style_mut();
+        style.flex_grow = 1.0;
+        style.flex_shrink = 1.0;
+        style.flex_basis = taffy::Dimension::length(0.0);
+        self
+    }
+
+    /// Prevent growing or shrinking (`flex: 0 0 auto`).
+    #[cfg(feature = "ui-flexbox")]
+    pub fn flex_none(mut self) -> Self {
+        let style = self.style_mut();
+        style.flex_grow = 0.0;
+        style.flex_shrink = 0.0;
+        style.flex_basis = taffy::Dimension::auto();
         self
     }
 
@@ -638,6 +994,41 @@ impl<Msg> Node<Msg> {
         self
     }
 
+    /// Distribute items evenly with equal space around and between them.
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
+    pub fn justify_evenly(mut self) -> Self {
+        self.style_mut().justify_content = taffy::JustifyContent::SPACE_EVENLY;
+        self
+    }
+
+    /// Align items to the start of their inline axis (grid/block).
+    #[cfg(any(feature = "ui-grid", feature = "ui-block"))]
+    pub fn justify_items_start(mut self) -> Self {
+        self.style_mut().justify_items = taffy::JustifyItems::START;
+        self
+    }
+
+    /// Align items to the end of their inline axis (grid/block).
+    #[cfg(any(feature = "ui-grid", feature = "ui-block"))]
+    pub fn justify_items_end(mut self) -> Self {
+        self.style_mut().justify_items = taffy::JustifyItems::END;
+        self
+    }
+
+    /// Center items along their inline axis (grid/block).
+    #[cfg(any(feature = "ui-grid", feature = "ui-block"))]
+    pub fn justify_items_center(mut self) -> Self {
+        self.style_mut().justify_items = taffy::JustifyItems::CENTER;
+        self
+    }
+
+    /// Stretch `auto`-sized items across their inline axis (grid/block).
+    #[cfg(any(feature = "ui-grid", feature = "ui-block"))]
+    pub fn justify_items_stretch(mut self) -> Self {
+        self.style_mut().justify_items = taffy::JustifyItems::STRETCH;
+        self
+    }
+
     #[cfg(any(feature = "ui-flexbox", feature = "ui-grid", feature = "ui-block"))]
     pub fn content_start(mut self) -> Self {
         self.style_mut().align_content = taffy::AlignContent::START;
@@ -700,14 +1091,74 @@ impl<Msg> Node<Msg> {
         self
     }
 
+    /// Align this item's baseline with its siblings.
+    pub fn self_baseline(mut self) -> Self {
+        self.style_mut().align_self = Some(taffy::AlignSelf::BASELINE);
+        self
+    }
+
+    /// Follow the container's inline-axis item alignment.
+    pub fn justify_self_auto(mut self) -> Self {
+        self.style_mut().justify_self = None;
+        self
+    }
+
+    /// Align this item to the start of its inline axis.
+    pub fn justify_self_start(mut self) -> Self {
+        self.style_mut().justify_self = Some(taffy::JustifySelf::START);
+        self
+    }
+
+    /// Align this item to the end of its inline axis.
+    pub fn justify_self_end(mut self) -> Self {
+        self.style_mut().justify_self = Some(taffy::JustifySelf::END);
+        self
+    }
+
+    /// Center this item along its inline axis.
+    pub fn justify_self_center(mut self) -> Self {
+        self.style_mut().justify_self = Some(taffy::JustifySelf::CENTER);
+        self
+    }
+
+    /// Stretch this item across its inline axis.
+    pub fn justify_self_stretch(mut self) -> Self {
+        self.style_mut().justify_self = Some(taffy::JustifySelf::STRETCH);
+        self
+    }
+
     pub fn m(mut self, val: impl Into<f64>) -> Self {
         let val = val.into() as f32;
         self.style_mut().margin = taffy::Rect::length(val);
         self
     }
 
+    /// Automatic margin on all four sides.
+    pub fn m_auto(mut self) -> Self {
+        self.style_mut().margin = taffy::Rect::auto();
+        self
+    }
+
     pub fn mt_auto(mut self) -> Self {
         self.style_mut().margin.top = taffy::LengthPercentageAuto::auto();
+        self
+    }
+
+    /// Automatic bottom margin.
+    pub fn mb_auto(mut self) -> Self {
+        self.style_mut().margin.bottom = taffy::LengthPercentageAuto::auto();
+        self
+    }
+
+    /// Automatic left margin.
+    pub fn ml_auto(mut self) -> Self {
+        self.style_mut().margin.left = taffy::LengthPercentageAuto::auto();
+        self
+    }
+
+    /// Automatic right margin.
+    pub fn mr_auto(mut self) -> Self {
+        self.style_mut().margin.right = taffy::LengthPercentageAuto::auto();
         self
     }
 
@@ -1003,22 +1454,17 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "ui-grid")]
-    fn with_style_and_composite_helpers_compose_without_clobbering() {
-        let spacing = 3.0;
+    #[cfg(any(feature = "ui-flexbox", feature = "ui-grid"))]
+    fn composite_helpers_compose_without_clobbering() {
         let node: Node<TestMsg> = Node::container()
             .w(50.0)
             .mx(10.0)
             .py(4.0)
-            .with_style(|style| {
-                style.display = taffy::Display::Grid;
-                style.gap = taffy::Size::length(spacing);
-            })
+            .gap(3.0)
             .gap_x(5.0)
             .h(20.0);
 
         let style = node.style.unwrap();
-        assert_eq!(style.display, taffy::Display::Grid);
         assert_eq!(style.size.width, taffy::Dimension::length(50.0));
         assert_eq!(style.size.height, taffy::Dimension::length(20.0));
         assert_eq!(style.gap.width, taffy::LengthPercentage::length(5.0));

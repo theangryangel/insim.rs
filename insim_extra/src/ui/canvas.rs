@@ -1,17 +1,15 @@
-use std::{
-    collections::HashMap,
-    hash::{DefaultHasher, Hash, Hasher},
-};
+use std::collections::HashMap;
 
 use insim::{
     Packet,
-    identifiers::{ClickId, ConnectionId, RequestId},
-    insim::{Bfn, BfnType, Btn, BtnInst, BtnStyleFlags},
+    identifiers::{ClickId, ConnectionId},
+    insim::{Bfn, Btn, BtnInst},
 };
 
 use super::{
     Action, Node,
     id_pool::ClickIdPool,
+    layout::{self, ButtonState, LayoutPass},
     node::{NodeKind, TypeInMapper},
 };
 
@@ -30,13 +28,6 @@ impl CanvasDiff {
             .chain(self.update.into_iter().map(Packet::from))
             .collect()
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-struct ButtonState {
-    click_id: ClickId,
-    rendered_hash: u64,
-    clickable: bool,
 }
 
 #[derive(Clone)]
@@ -88,184 +79,19 @@ impl<M: Clone + 'static> Canvas<M> {
     /// never collide. The pool is untouched if layout fails.
     pub fn reconcile_in(&mut self, root: Node<M>, shared: &mut ClickIdPool) -> Option<CanvasDiff> {
         let mut click_map = HashMap::new();
-        let mut new_buttons = HashMap::new();
-        let mut pool = shared.clone();
-
-        let mut tree = taffy::TaffyTree::new();
-        let mut node_map = Vec::new();
-
-        let root_id = Self::visit(
-            root,
-            0,
-            false,
-            self.ucid,
-            &self.buttons,
-            &mut pool,
-            &mut new_buttons,
-            &mut tree,
-            &mut node_map,
-            &mut click_map,
-        );
-
-        if let Some(root_id) = root_id
-            && let Err(e) = tree.compute_layout(root_id, taffy::Size::length(200.0_f32))
-        {
-            tracing::error!("Failed to compute UI layout: {e}");
-            return None;
-        }
-
-        let positions = match root_id
-            .map(|root| screen_positions(&tree, root))
-            .transpose()
-        {
-            Ok(positions) => positions.unwrap_or_default(),
-            Err(e) => {
-                tracing::error!("Failed to resolve UI screen positions: {e}");
-                return None;
-            },
-        };
-
-        // Ids drawn last frame but not this one.
-        let dead_ids: Vec<ClickId> = self
-            .buttons
-            .iter()
-            .filter(|(hash, _)| !new_buttons.contains_key(hash))
-            .map(|(_, state)| state.click_id)
-            .collect();
-
-        if !dead_ids.is_empty() {
-            pool.release(&dead_ids);
-        }
-
+        let mut pass = LayoutPass::new(self.ucid, shared);
+        let root_id = Self::visit(root, 0, false, &self.buttons, &mut pass, &mut click_map);
+        let diff = pass.finish(root_id, &mut self.buttons, shared).ok()?;
         self.click_map = click_map;
-
-        let mut updates = Vec::new();
-        let mut transition_removals = Vec::new();
-
-        for (nodeid, stable_hash, mut btn) in node_map {
-            let (x, y) = match positions.get(&nodeid).copied() {
-                Some(position) => position,
-                None => {
-                    tracing::warn!("Failed to resolve absolute UI position for button");
-                    continue;
-                },
-            };
-            let layout = match tree.layout(nodeid) {
-                Ok(layout) => layout,
-                Err(e) => {
-                    tracing::warn!("Failed to resolve UI layout for button: {e}");
-                    continue;
-                },
-            };
-
-            btn.l = x as u8;
-            btn.t = y as u8;
-            btn.w = layout.size.width as u8;
-            btn.h = layout.size.height as u8;
-
-            // Only what LFS draws; unchanged buttons aren't resent.
-            let mut hasher = DefaultHasher::new();
-            btn.text.hash(&mut hasher);
-            btn.l.hash(&mut hasher);
-            btn.t.hash(&mut hasher);
-            btn.w.hash(&mut hasher);
-            btn.h.hash(&mut hasher);
-            btn.bstyle.hash(&mut hasher);
-            btn.inst.hash(&mut hasher);
-            let rendered_hash = hasher.finish();
-
-            let prev_state = self.buttons.get(&stable_hash);
-
-            // LFS quirk: turning a clickable button non-clickable can leave the cursor
-            // as a pointer unless we delete the click id first.
-            let is_clickable = btn.bstyle.flags.contains(BtnStyleFlags::CLICK);
-            if prev_state.is_some_and(|state| state.clickable && !is_clickable) {
-                transition_removals.push(Bfn {
-                    ucid: self.ucid,
-                    subt: BfnType::DelBtn,
-                    clickid: btn.clickid,
-                    ..Default::default()
-                });
-            }
-
-            if prev_state.map(|s| s.rendered_hash) != Some(rendered_hash) {
-                updates.push(btn);
-            }
-
-            if let Some(state) = new_buttons.get_mut(&stable_hash) {
-                state.rendered_hash = rendered_hash;
-                state.clickable = is_clickable;
-            }
-        }
-
-        let mut removals = transition_removals;
-        removals.extend(dead_ids.into_iter().map(|clickid| Bfn {
-            ucid: self.ucid,
-            subt: BfnType::DelBtn,
-            clickid,
-            ..Default::default()
-        }));
-
-        self.buttons = new_buttons;
-        *shared = pool;
-
-        if updates.is_empty() && removals.is_empty() {
-            None
-        } else {
-            Some(CanvasDiff {
-                update: updates,
-                remove: removals,
-            })
-        }
+        diff
     }
 
-    fn child_hash(parent_hash: u64, idx: usize) -> u64 {
-        let mut hasher = DefaultHasher::new();
-        parent_hash.hash(&mut hasher);
-        idx.hash(&mut hasher);
-        hasher.finish()
-    }
-
-    fn stable_hash_with_tag(parent_hash: u64, tag: &'static str) -> u64 {
-        let mut hasher = DefaultHasher::new();
-        parent_hash.hash(&mut hasher);
-        tag.hash(&mut hasher);
-        hasher.finish()
-    }
-
-    fn allocate_click_id(
-        stable_hash: u64,
-        ucid: ConnectionId,
-        buttons: &HashMap<u64, ButtonState>,
-        new_buttons: &HashMap<u64, ButtonState>,
-        pool: &mut ClickIdPool,
-    ) -> Option<ClickId> {
-        if let Some(state) = buttons.get(&stable_hash) {
-            Some(state.click_id)
-        } else if let Some(state) = new_buttons.get(&stable_hash) {
-            Some(state.click_id)
-        } else {
-            pool.lease().or_else(|| {
-                tracing::warn!(
-                    "UI click-id pool exhausted for UCID {}, skipping button",
-                    ucid
-                );
-                None
-            })
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
     fn visit(
         node: Node<M>,
         parent_hash: u64,
         inherited_always_on: bool,
-        ucid: ConnectionId,
-        buttons: &HashMap<u64, ButtonState>,
-        pool: &mut ClickIdPool,
-        new_buttons: &mut HashMap<u64, ButtonState>,
-        tree: &mut taffy::TaffyTree,
-        node_map: &mut Vec<(taffy::NodeId, u64, Btn)>,
+        prev_buttons: &HashMap<u64, ButtonState>,
+        pass: &mut LayoutPass,
         click_map: &mut HashMap<ClickId, ButtonBinding<M>>,
     ) -> Option<taffy::NodeId> {
         let always_on = inherited_always_on || node.always_on;
@@ -277,131 +103,48 @@ impl<M: Clone + 'static> Canvas<M> {
 
         match node.kind {
             NodeKind::Container {
-                children,
+                children: Some(children),
                 visible,
-                mut bstyle,
-            } => match children {
-                Some(children) => {
-                    // Lease the background's click id before visiting children:
-                    // LFS draws buttons in ascending ClickId order, so a parent
-                    // background must have a lower ClickId than its descendants.
-                    let bg_alloc = if visible {
-                        let stable_hash = Self::stable_hash_with_tag(parent_hash, "container");
-                        Self::allocate_click_id(stable_hash, ucid, buttons, new_buttons, pool).map(
-                            |click_id| {
-                                let _ = new_buttons.insert(
-                                    stable_hash,
-                                    ButtonState {
-                                        click_id,
-                                        rendered_hash: 0,
-                                        clickable: false,
-                                    },
-                                );
-                                (stable_hash, click_id)
-                            },
-                        )
-                    } else {
-                        None
-                    };
+                bstyle,
+            } => {
+                let bg_alloc = pass.begin_container_bg(parent_hash, visible, prev_buttons);
+                let node_map_start = pass.node_map_len();
 
-                    let mut subtree_node_map = Vec::new();
-                    let child_ids: Vec<taffy::NodeId> = children
-                        .into_iter()
-                        .enumerate()
-                        .filter_map(|(idx, child)| {
-                            let my_hash = match &child.kind {
-                                NodeKind::Button { key: Some(_), .. } => parent_hash,
-                                _ => Self::child_hash(parent_hash, idx),
-                            };
+                let child_ids: Vec<taffy::NodeId> = children
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(idx, child)| {
+                        let my_hash = match &child.kind {
+                            NodeKind::Button { key: Some(_), .. } => parent_hash,
+                            _ => layout::child_hash(parent_hash, idx),
+                        };
 
-                            Self::visit(
-                                child,
-                                my_hash,
-                                always_on,
-                                ucid,
-                                buttons,
-                                pool,
-                                new_buttons,
-                                tree,
-                                &mut subtree_node_map,
-                                click_map,
-                            )
-                        })
-                        .collect();
+                        Self::visit(child, my_hash, always_on, prev_buttons, pass, click_map)
+                    })
+                    .collect();
 
-                    let node_id = tree
-                        .new_with_children(node.style.unwrap_or_default(), &child_ids)
-                        .map_err(|e| {
-                            tracing::warn!("Could not add container to taffy layout: {e}");
-                        })
-                        .ok()?;
-
-                    if let Some((stable_hash, click_id)) = bg_alloc {
-                        bstyle.flags.set(BtnStyleFlags::CLICK, false);
-                        node_map.push((
-                            node_id,
-                            stable_hash,
-                            Btn {
-                                text: String::new(),
-                                ucid,
-                                reqi: RequestId(click_id.0),
-                                clickid: click_id,
-                                inst,
-                                bstyle,
-                                ..Default::default()
-                            },
-                        ));
-                    }
-
-                    node_map.extend(subtree_node_map);
-
-                    Some(node_id)
-                },
-
-                None if visible => {
-                    let node_id = tree
-                        .new_leaf(node.style.unwrap_or_default())
-                        .map_err(|e| {
-                            tracing::warn!(
-                                "Could not add container background to taffy layout: {e}"
-                            );
-                        })
-                        .ok()?;
-
-                    let stable_hash = Self::stable_hash_with_tag(parent_hash, "container");
-                    if let Some(click_id) =
-                        Self::allocate_click_id(stable_hash, ucid, buttons, new_buttons, pool)
-                    {
-                        let _ = new_buttons.insert(
-                            stable_hash,
-                            ButtonState {
-                                click_id,
-                                rendered_hash: 0,
-                                clickable: false,
-                            },
-                        );
-
-                        bstyle.flags.set(BtnStyleFlags::CLICK, false);
-                        node_map.push((
-                            node_id,
-                            stable_hash,
-                            Btn {
-                                text: String::new(),
-                                ucid,
-                                reqi: RequestId(click_id.0),
-                                clickid: click_id,
-                                inst,
-                                bstyle,
-                                ..Default::default()
-                            },
-                        ));
-                    }
-
-                    Some(node_id)
-                },
-
-                None => None,
+                pass.finish_container(
+                    node.style,
+                    &child_ids,
+                    bg_alloc,
+                    bstyle,
+                    inst,
+                    node_map_start,
+                )
             },
+
+            NodeKind::Container {
+                children: None,
+                visible: true,
+                bstyle,
+            } => pass.add_background_leaf(parent_hash, node.style, bstyle, inst, prev_buttons),
+
+            NodeKind::Container {
+                children: None,
+                visible: false,
+                ..
+            }
+            | NodeKind::Empty => None,
 
             NodeKind::Button {
                 text,
@@ -410,36 +153,19 @@ impl<M: Clone + 'static> Canvas<M> {
                 bstyle,
                 typein,
             } => {
-                let mut hasher = DefaultHasher::new();
-                parent_hash.hash(&mut hasher);
-
-                if let Some(ref k) = key {
-                    // Keyed: identity ignores position, so the button keeps its
-                    // click id when it moves in a list.
-                    k.hash(&mut hasher);
-                } else {
-                    // Unkeyed: identity is position alone (parent_hash includes the
-                    // sibling index), so it survives text changes.
-                    "btn".hash(&mut hasher);
-                }
-
-                let stable_hash = hasher.finish();
-
-                let click_id =
-                    Self::allocate_click_id(stable_hash, ucid, buttons, new_buttons, pool)?;
-
-                // rendered_hash is filled in after layout.
-                let _ = new_buttons.insert(
-                    stable_hash,
-                    ButtonState {
-                        click_id,
-                        rendered_hash: 0,
-                        clickable: false,
-                    },
-                );
-
                 let typein_limit = typein.as_ref().map(|(limit, _)| *limit);
                 let typein_mapper = typein.map(|(_, mapper)| mapper);
+
+                let (node_id, click_id) = pass.add_button(
+                    parent_hash,
+                    key.as_deref(),
+                    node.style,
+                    text,
+                    bstyle,
+                    inst,
+                    typein_limit,
+                    prev_buttons,
+                )?;
 
                 if msg.is_some() || typein_mapper.is_some() {
                     let _ = click_map.insert(
@@ -451,30 +177,8 @@ impl<M: Clone + 'static> Canvas<M> {
                     );
                 }
 
-                let node_id = tree
-                    .new_leaf(node.style.unwrap_or_default())
-                    .map_err(|e| {
-                        tracing::warn!("Could not add button to taffy layout: {e}");
-                    })
-                    .ok()?;
-                node_map.push((
-                    node_id,
-                    stable_hash,
-                    Btn {
-                        text,
-                        ucid,
-                        reqi: RequestId(click_id.0),
-                        clickid: click_id,
-                        inst,
-                        typein: typein_limit,
-                        bstyle,
-                        ..Default::default()
-                    },
-                ));
-
                 Some(node_id)
             },
-            NodeKind::Empty => None,
         }
     }
 
@@ -488,9 +192,7 @@ impl<M: Clone + 'static> Canvas<M> {
 
     /// Forget every button, returning only this canvas's click ids to `shared`.
     pub fn clear_in(&mut self, shared: &mut ClickIdPool) {
-        let ids: Vec<ClickId> = self.buttons.values().map(|state| state.click_id).collect();
-        shared.release(&ids);
-        self.buttons.clear();
+        layout::clear_buttons(&mut self.buttons, shared);
         self.click_map.clear();
     }
 
@@ -510,34 +212,9 @@ impl<M: Clone + 'static> Canvas<M> {
     }
 }
 
-// Mirrors Taffy's rounding pass: hoisted boxes sit relative to their containing
-// block, not their tree parent.
-fn screen_positions(
-    tree: &taffy::TaffyTree,
-    root: taffy::NodeId,
-) -> Result<HashMap<taffy::NodeId, (f32, f32)>, taffy::TaffyError> {
-    let mut positions = HashMap::with_capacity(tree.total_node_count());
-    let mut pending = vec![(root, (0.0, 0.0))];
-    while let Some((node, (parent_x, parent_y))) = pending.pop() {
-        let location = tree.layout(node)?.location;
-        let position = (parent_x + location.x, parent_y + location.y);
-        let _ = positions.insert(node, position);
-        for child in tree.children(node)? {
-            let style = tree.style(child)?;
-            if !style.position.is_out_of_flow() || style.display == taffy::Display::None {
-                pending.push((child, position));
-            }
-        }
-        for &child in tree.hoisted_children(node)? {
-            pending.push((child, position));
-        }
-    }
-    Ok(positions)
-}
-
 #[cfg(test)]
 mod tests {
-    use insim::insim::{BtnStyle, BtnStyleFlags};
+    use insim::insim::{BfnType, BtnStyle, BtnStyleFlags};
 
     use super::*;
 
@@ -1075,5 +752,121 @@ mod tests {
         assert_eq!(updated.update.len(), 1);
         assert_eq!(updated.update[0].text, "normal");
         assert_eq!(updated.update[0].inst, BtnInst::ALWAYSON);
+    }
+
+    #[test]
+    #[cfg(feature = "ui-grid")]
+    fn grid_helpers_layout_tracks_spans_and_alignment() {
+        use crate::ui::GridTrack;
+
+        // Equal columns + col_span_full + col_start/col_span composition + row_span.
+        let root = crate::ui::grid([
+            Node::text("header", BtnStyle::default()).col_span_full(),
+            Node::text("a", BtnStyle::default()).row_span(2),
+            Node::text("b", BtnStyle::default()).col_span(2),
+            Node::text("c", BtnStyle::default())
+                .col_start(2)
+                .col_span(2),
+        ])
+        .size(90, 30)
+        .grid_cols(3)
+        .grid_rows(3);
+
+        let diff = Canvas::<TestMsg>::new(ConnectionId(1))
+            .reconcile(root)
+            .unwrap();
+        let rect = |text: &str| {
+            let b = diff.update.iter().find(|b| b.text == text).unwrap();
+            (b.l, b.t, b.w, b.h)
+        };
+        assert_eq!(rect("header"), (0, 0, 90, 10));
+        assert_eq!(rect("a"), (0, 10, 30, 20));
+        assert_eq!(rect("b"), (30, 10, 60, 10));
+        assert_eq!(rect("c"), (30, 20, 60, 10));
+
+        // Mixed GridTrack definitions + auto rows + justify_items / justify_self.
+        let mixed = Node::container()
+            .w(100)
+            .grid_template_cols([
+                GridTrack::fixed(10),
+                GridTrack::fr(1),
+                GridTrack::percent(25),
+            ])
+            .grid_auto_rows(GridTrack::fixed(8))
+            .justify_items_center()
+            .with_children([
+                Node::text("fixed", BtnStyle::default()).w(6).h(8),
+                Node::text("flex", BtnStyle::default()).w(15).h(8),
+                Node::text("pct", BtnStyle::default())
+                    .w(5)
+                    .h(8)
+                    .justify_self_end(),
+            ]);
+
+        let diff = Canvas::<TestMsg>::new(ConnectionId(1))
+            .reconcile(mixed)
+            .unwrap();
+        let rect = |text: &str| {
+            let b = diff.update.iter().find(|b| b.text == text).unwrap();
+            (b.l, b.t, b.w, b.h)
+        };
+        // Col 1: x=0..10, centered w=6 -> l=2
+        assert_eq!(rect("fixed"), (2, 0, 6, 8));
+        // Col 2: x=10..75 (w=65), centered w=15 -> l=10 + 25 = 35
+        assert_eq!(rect("flex"), (35, 0, 15, 8));
+        // Col 3: x=75..100 (w=25), end-aligned w=5 -> l=95
+        assert_eq!(rect("pct"), (95, 0, 5, 8));
+    }
+
+    #[test]
+    #[cfg(feature = "ui-flexbox")]
+    fn flex_1_ml_auto_and_justify_evenly_layout() {
+        let root = Node::container().flex_row().size(100, 10).with_children([
+            Node::text("left", BtnStyle::default()).w(20).h_full(),
+            Node::text("right", BtnStyle::default())
+                .w(20)
+                .h_full()
+                .ml_auto(),
+        ]);
+        let diff = Canvas::<TestMsg>::new(ConnectionId(1))
+            .reconcile(root)
+            .unwrap();
+        let rect = |text: &str| {
+            let b = diff.update.iter().find(|b| b.text == text).unwrap();
+            (b.l, b.t, b.w, b.h)
+        };
+        assert_eq!(rect("left"), (0, 0, 20, 10));
+        assert_eq!(rect("right"), (80, 0, 20, 10));
+
+        let equal = Node::container().flex_row().size(90, 10).with_children([
+            Node::text("one", BtnStyle::default()).flex_1().h_full(),
+            Node::text("two", BtnStyle::default()).flex_1().h_full(),
+            Node::text("three", BtnStyle::default()).flex_1().h_full(),
+        ]);
+        let diff = Canvas::<TestMsg>::new(ConnectionId(1))
+            .reconcile(equal)
+            .unwrap();
+        let rect = |text: &str| {
+            let b = diff.update.iter().find(|b| b.text == text).unwrap();
+            (b.l, b.t, b.w, b.h)
+        };
+        assert_eq!(rect("one"), (0, 0, 30, 10));
+        assert_eq!(rect("two"), (30, 0, 30, 10));
+        assert_eq!(rect("three"), (60, 0, 30, 10));
+
+        let evenly = Node::container()
+            .flex_row()
+            .size(100, 10)
+            .justify_evenly()
+            .with_children([label("a"), label("b"), label("c")]);
+        let diff = Canvas::<TestMsg>::new(ConnectionId(1))
+            .reconcile(evenly)
+            .unwrap();
+        // 100 - 3*10 = 70 free space across 4 gaps = 17.5 each -> 18, 45, 73 (rounded)
+        let positions: Vec<u8> = ["a", "b", "c"]
+            .into_iter()
+            .map(|t| button_position(&diff, t).0)
+            .collect();
+        assert_eq!(positions, [18, 45, 73]);
     }
 }
