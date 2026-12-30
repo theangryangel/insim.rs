@@ -530,7 +530,7 @@ impl Decode for Aic {
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
         let reqi = ctx.decode::<RequestId>("reqi")?;
         let plid = ctx.decode::<PlayerId>("plid")?;
-        let mut inputs = Vec::new();
+        let mut inputs = Vec::with_capacity(ctx.buf.remaining() / 4);
         while ctx.buf.has_remaining() {
             inputs.push(ctx.decode::<AiInput>("inputs")?);
         }
