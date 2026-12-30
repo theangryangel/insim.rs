@@ -1,6 +1,9 @@
 #![doc = include_str!("../README.md")]
 #![cfg_attr(test, deny(warnings, unreachable_pub))]
 
+#[cfg(test)]
+extern crate criterion as _; // Needed for cargo bench. BARF.
+
 #[cfg(any(feature = "blocking", feature = "tokio"))]
 use std::net::SocketAddr;
 
