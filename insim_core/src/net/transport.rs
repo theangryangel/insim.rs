@@ -38,7 +38,7 @@ impl<S: Socket, D: Decoder> Transport<S, D> {
         Ok(Self {
             socket,
             decoder,
-            incoming: BytesMut::new(),
+            incoming: BytesMut::with_capacity(4096),
             outgoing: BytesMut::new(),
             scratch: vec![0; capacity].into_boxed_slice(),
             failed: false,
