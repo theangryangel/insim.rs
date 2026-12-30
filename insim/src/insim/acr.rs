@@ -2,7 +2,9 @@ use crate::identifiers::{ConnectionId, RequestId};
 
 /// Result of an admin command.
 #[repr(u8)]
-#[derive(Debug, Default, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, insim_core::Decode, insim_core::Encode, Copy, PartialEq, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum AcrResult {
@@ -20,7 +22,7 @@ pub enum AcrResult {
 /// Admin command report.
 ///
 /// - Contains the raw command text and result.
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Acr {
     /// Request identifier echoed by replies.

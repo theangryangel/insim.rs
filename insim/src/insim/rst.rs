@@ -56,7 +56,7 @@ generate_bitflag_helpers!(
 
 impl_bitflags_from_to_bytes!(RaceFlags, u16);
 
-#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Lap timing configuration for the current session.
 pub enum LapTimingInfo {
@@ -108,7 +108,7 @@ impl Encode for LapTimingInfo {
     }
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Race start information and session configuration.
 ///

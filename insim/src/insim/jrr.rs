@@ -4,7 +4,9 @@ use insim_core::{
 
 use crate::identifiers::{ConnectionId, PlayerId, RequestId};
 
-#[derive(Debug, Default, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, insim_core::Decode, insim_core::Encode, Copy, PartialEq, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -24,7 +26,7 @@ pub enum JrrAction {
     ResetNoRepair = 5,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Copy, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Start position selection used by [`Jrr`].
 pub enum JrrStartPosition {
@@ -77,7 +79,7 @@ impl Encode for JrrStartPosition {
     }
 }
 
-#[derive(Debug, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Join Request Reply
 /// Set the ISF_REQ_JOIN flag in the IS_ISI to receive join requests

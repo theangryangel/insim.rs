@@ -212,7 +212,7 @@ impl<'a> IntoIterator for &'a PlcAllowedCarsSet {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Restrict which standard vehicles a connection may select.
 ///

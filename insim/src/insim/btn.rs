@@ -65,7 +65,7 @@ bitflags::bitflags! {
 }
 impl_bitflags_serde!(BtnStyleFlags);
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Hash, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Button style configuration (colour + flags).
 pub struct BtnStyle {
@@ -82,85 +82,100 @@ impl BtnStyle {
     };
 
     /// Light grey / NotEditable
+    #[must_use]
     pub const fn light_grey(mut self) -> Self {
         self.colour = BtnStyleColour::NotEditable;
         self
     }
 
     /// Yellow/ Title
+    #[must_use]
     pub const fn yellow(mut self) -> Self {
         self.colour = BtnStyleColour::Title;
         self
     }
 
     /// Black / UnselectedText
+    #[must_use]
     pub const fn black(mut self) -> Self {
         self.colour = BtnStyleColour::UnselectedText;
         self
     }
 
     /// White / SelectedText
+    #[must_use]
     pub const fn white(mut self) -> Self {
         self.colour = BtnStyleColour::SelectedText;
         self
     }
 
     /// Green / Ok
+    #[must_use]
     pub const fn green(mut self) -> Self {
         self.colour = BtnStyleColour::Ok;
         self
     }
 
     /// Red / Cancel
+    #[must_use]
     pub const fn red(mut self) -> Self {
         self.colour = BtnStyleColour::Cancel;
         self
     }
 
     /// Pale blue / TextString
+    #[must_use]
     pub const fn pale_blue(mut self) -> Self {
         self.colour = BtnStyleColour::TextString;
         self
     }
 
     /// Grey / Unavailable
+    #[must_use]
     pub const fn grey(mut self) -> Self {
         self.colour = BtnStyleColour::Unavailable;
         self
     }
 
     /// Common interactive style: light button with black text.
+    #[must_use]
     pub const fn style_interactive() -> Self {
         Self::EMPTY.light().black()
     }
 
     /// Common active style: light button with white text.
+    #[must_use]
     pub const fn style_active() -> Self {
         Self::EMPTY.light().white()
     }
 
     /// Common read-only style: light button with light-grey text.
+    #[must_use]
     pub const fn style_readonly() -> Self {
         Self::EMPTY.light().light_grey()
     }
 
     /// Common title style: light button with yellow text.
+    #[must_use]
     pub const fn style_title() -> Self {
         Self::EMPTY.light().yellow()
     }
 
     /// Common unavailable style: light button with grey text.
+    #[must_use]
     pub const fn style_unavailable() -> Self {
         Self::EMPTY.light().grey()
     }
 
     /// Set button as clickable
+    #[must_use]
     pub const fn clickable(mut self) -> Self {
         self.flags = self.flags.union(BtnStyleFlags::CLICK);
         self
     }
 
     /// Light button
+    #[must_use]
     pub const fn light(mut self) -> Self {
         self.flags = self
             .flags
@@ -170,6 +185,7 @@ impl BtnStyle {
     }
 
     /// Dark button
+    #[must_use]
     pub const fn dark(mut self) -> Self {
         self.flags = self
             .flags
@@ -179,12 +195,14 @@ impl BtnStyle {
     }
 
     /// Align text left
+    #[must_use]
     pub const fn align_left(mut self) -> Self {
         self.flags = self.flags.union(BtnStyleFlags::LEFT);
         self
     }
 
     /// Align text right
+    #[must_use]
     pub const fn align_right(mut self) -> Self {
         self.flags = self.flags.union(BtnStyleFlags::RIGHT);
         self
@@ -257,7 +275,9 @@ impl_bitflags_serde!(BtnClickFlags);
 
 impl_bitflags_from_to_bytes!(BtnClickFlags, u8);
 
-#[derive(Debug, Default, Clone, PartialEq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, PartialEq, insim_core::Decode, insim_core::Encode, Copy, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -277,7 +297,7 @@ pub enum BfnType {
     BtnRequest = 3,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, PartialEq, insim_core::Decode, insim_core::Encode, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Button management command or notification.
 ///
@@ -304,7 +324,50 @@ pub struct Bfn {
 
 impl_typical_with_request_id!(Bfn);
 
-#[derive(Debug, Clone, PartialEq, Default, Hash)]
+impl Bfn {
+    /// Delete a single button on `ucid` (or everyone with [`ConnectionId::ALL`]).
+    #[must_use]
+    pub const fn del_btn(ucid: ConnectionId, clickid: ClickId) -> Self {
+        Self {
+            reqi: RequestId(0),
+            subt: BfnType::DelBtn,
+            ucid,
+            clickid,
+            clickmax: 0,
+            inst: BtnInst::empty(),
+        }
+    }
+
+    /// Delete an inclusive range of buttons (`clickid..=clickmax`) on `ucid`
+    /// (or everyone with [`ConnectionId::ALL`]).
+    #[must_use]
+    pub const fn del_range(ucid: ConnectionId, clickid: ClickId, clickmax: ClickId) -> Self {
+        Self {
+            reqi: RequestId(0),
+            subt: BfnType::DelBtn,
+            ucid,
+            clickid,
+            clickmax: clickmax.0,
+            inst: BtnInst::empty(),
+        }
+    }
+
+    /// Clear all buttons created by this InSim program on `ucid`
+    /// (or everyone with [`ConnectionId::ALL`]).
+    #[must_use]
+    pub const fn clear(ucid: ConnectionId) -> Self {
+        Self {
+            reqi: RequestId(0),
+            subt: BfnType::Clear,
+            ucid,
+            clickid: ClickId(0),
+            clickmax: 0,
+            inst: BtnInst::empty(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Hash, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Create or update a button.
 ///
@@ -499,7 +562,7 @@ impl Encode for Btn {
 
 impl_typical_with_request_id!(Btn);
 
-#[derive(Debug, Clone, Default, PartialEq, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, PartialEq, insim_core::Decode, insim_core::Encode, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Sent when a user clicks a button.
 ///
@@ -520,7 +583,7 @@ pub struct Btc {
     pub cflags: BtnClickFlags,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Sent when a user types into a text entry button.
 ///

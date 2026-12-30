@@ -2,7 +2,7 @@ use insim_core::{Decode, DecodeContext, Encode, EncodeContext, game_version::Gam
 
 use crate::identifiers::RequestId;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Version information about the connected LFS instance.
 ///

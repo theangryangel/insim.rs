@@ -2,7 +2,9 @@ use insim_core::vehicle::Vehicle;
 
 use crate::identifiers::RequestId;
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq, Copy, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Handicap settings for a single vehicle.
 pub struct HcpCarHandicap {
@@ -13,7 +15,7 @@ pub struct HcpCarHandicap {
     pub h_tres: u8,
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Per-vehicle handicap settings.
 ///

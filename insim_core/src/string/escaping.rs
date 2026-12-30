@@ -47,11 +47,13 @@ fn try_lfs_escape(ch: char) -> Option<char> {
 /// Trait to help escape and unescape strings.
 pub trait Escape {
     /// Escape a string according to LFS' rules.
+    #[must_use]
     fn escape(&self) -> Cow<'_, str>;
     /// Unescape a string according to LFS' rules.
     ///
     /// This is lossy with respect to control-marker intent. For example, `^^0` becomes `^0`.
     /// If you need colour-aware handling, process colours before unescaping.
+    #[must_use]
     fn unescape(&self) -> Cow<'_, str>;
 }
 
@@ -71,6 +73,7 @@ impl<T: AsRef<str>> Escape for T {
 /// This is lossy with respect to control-marker intent. For example, `^^0` becomes `^0`.
 /// If you need colour-aware handling, process colours before unescaping.
 /// Prefer using the [`Escape::unescape`] trait function.
+#[must_use]
 pub fn unescape(input: &'_ str) -> Cow<'_, str> {
     // do we need to unescape?
     if !input.contains(CONTROL_CHAR) {
@@ -97,6 +100,7 @@ pub fn unescape(input: &'_ str) -> Cow<'_, str> {
 
 /// Unescape a string
 /// Prefer using the [`Escape::escape`] trait function.
+#[must_use]
 pub fn escape(input: &'_ str) -> Cow<'_, str> {
     if !input.chars().any(|c| try_lfs_escape(c).is_some()) {
         return input.into();

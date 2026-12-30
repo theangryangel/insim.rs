@@ -2,7 +2,9 @@ use std::fmt;
 
 use crate::identifiers::{ConnectionId, RequestId};
 
-#[derive(Debug, Default, Clone, PartialEq, Eq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, PartialEq, Eq, insim_core::Decode, insim_core::Encode, Copy, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -58,7 +60,7 @@ impl fmt::Display for CnlReason {
     }
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Connection left notification.
 ///

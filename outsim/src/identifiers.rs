@@ -39,6 +39,12 @@ impl From<i32> for OutsimId {
     }
 }
 
+impl From<OutsimId> for i32 {
+    fn from(value: OutsimId) -> Self {
+        value.0
+    }
+}
+
 impl Decode for OutsimId {
     const PRIMITIVE: bool = true;
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {

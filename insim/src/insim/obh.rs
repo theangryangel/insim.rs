@@ -36,7 +36,7 @@ generate_bitflag_helpers! {
 
 impl_bitflags_from_to_bytes!(ObhFlags, u8);
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Copy, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Contact details used by collision reports.
 pub struct CarContact {
@@ -92,7 +92,7 @@ impl Encode for CarContact {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Object hit report.
 ///

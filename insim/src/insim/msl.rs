@@ -2,7 +2,17 @@ use crate::identifiers::RequestId;
 
 /// Sound effect used when delivering [Msl] or [Mtc](super::Mtc) messages.
 #[derive(
-    Debug, Default, Clone, PartialEq, Eq, PartialOrd, Ord, insim_core::Decode, insim_core::Encode,
+    Debug,
+    Default,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    insim_core::Decode,
+    insim_core::Encode,
+    Copy,
+    Hash,
 )]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -25,7 +35,7 @@ pub enum SoundType {
     Error = 4,
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Send a message to the local computer only.
 ///
@@ -41,6 +51,19 @@ pub struct Msl {
     /// Message text.
     #[insim(codepage(length = 128, trailing_nul = true))]
     pub msg: String,
+}
+
+impl_typical_with_request_id!(Msl);
+
+impl Msl {
+    /// A silent message shown only on the local computer (or dedicated host console).
+    #[must_use]
+    pub fn new(msg: impl Into<String>) -> Self {
+        Self {
+            msg: msg.into(),
+            ..Default::default()
+        }
+    }
 }
 
 #[cfg(test)]

@@ -24,7 +24,7 @@ impl_bitflags_serde!(AiHelpFlags);
 
 impl_bitflags_from_to_bytes!(AiHelpFlags, u16);
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 /// Toggle mode for AI controls.
@@ -58,7 +58,7 @@ impl From<AiInputToggle> for u16 {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Clone, Default)]
+#[derive(Debug, PartialEq, Eq, Clone, Default, Copy, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 /// AI input command.
@@ -140,8 +140,9 @@ pub enum AiInputType {
     StopControl,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Copy, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[must_use]
 /// AI input control value with optional duration.
 pub struct AiInput {
     /// Input command.
@@ -508,7 +509,7 @@ impl Encode for AiInput {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// AI input control packet.
 ///

@@ -38,7 +38,7 @@ where
 
 const REO_MAX_PLAYERS: usize = 48;
 
-#[derive(Debug, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Starting order information or instruction.
 ///

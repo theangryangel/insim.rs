@@ -38,6 +38,12 @@ impl From<u8> for PlayerId {
     }
 }
 
+impl From<PlayerId> for u8 {
+    fn from(value: PlayerId) -> Self {
+        value.0
+    }
+}
+
 impl crate::Decode for PlayerId {
     const PRIMITIVE: bool = true;
     #[inline]

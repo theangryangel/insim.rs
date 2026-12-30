@@ -6,7 +6,7 @@ use crate::{
 };
 
 /// Pit stop box
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PitStopBox {
     /// Position

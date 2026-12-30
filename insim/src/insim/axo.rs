@@ -3,7 +3,7 @@ use crate::identifiers::{PlayerId, RequestId};
 /// AutoX object contact event.
 ///
 /// - Sent when an autocross object is hit.
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Axo {
     /// Request identifier echoed by replies.

@@ -16,7 +16,7 @@ pub mod error;
 pub use error::Error;
 use insim_core::{DecodeContext, EncodeContext, object::ObjectInfo};
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 /// LYT file
 pub struct Lyt {
     /// Version

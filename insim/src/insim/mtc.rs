@@ -1,7 +1,7 @@
 use super::SoundType;
 use crate::identifiers::{ConnectionId, PlayerId, RequestId};
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Send a message to a specific connection (host only).
 ///
@@ -31,6 +31,7 @@ impl_typical_with_request_id!(Mtc);
 impl Mtc {
     /// A silent message to one connection, or everyone with
     /// [`ConnectionId::ALL`].
+    #[must_use]
     pub fn new(ucid: ConnectionId, text: impl Into<String>) -> Self {
         Self {
             ucid,

@@ -13,8 +13,16 @@ pub struct Vector(pub f32, pub f32, pub f32);
 impl Vector {
     #[cfg(feature = "glam")]
     /// Convert to glam Vec3
+    #[must_use]
     pub const fn to_vec3(self) -> glam::Vec3 {
         glam::Vec3::new(self.0, self.1, self.2)
+    }
+
+    #[cfg(feature = "glam")]
+    /// Convert from glam Vec3
+    #[must_use]
+    pub const fn from_vec3(other: glam::Vec3) -> Self {
+        Self(other.x, other.y, other.z)
     }
 
     const fn from_wire_bytes(bytes: [u8; 12]) -> Self {
@@ -36,7 +44,14 @@ impl Vector {
 #[cfg(feature = "glam")]
 impl From<Vector> for glam::Vec3 {
     fn from(vector: Vector) -> Self {
-        glam::Vec3::new(vector.0, vector.1, vector.2)
+        vector.to_vec3()
+    }
+}
+
+#[cfg(feature = "glam")]
+impl From<glam::Vec3> for Vector {
+    fn from(vector: glam::Vec3) -> Self {
+        Self::from_vec3(vector)
     }
 }
 
@@ -69,5 +84,19 @@ impl Encode for Vector {
         ctx.encode("0", &self.0)?;
         ctx.encode("1", &self.1)?;
         ctx.encode("2", &self.2)
+    }
+}
+
+#[cfg(all(test, feature = "glam"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_glam_roundtrip() {
+        let v = Vector(1.5, -2.25, 3.0);
+        let g: glam::Vec3 = v.into();
+        assert_eq!(g, v.to_vec3());
+        assert_eq!(Vector::from(g), v);
+        assert_eq!(Vector::from_vec3(g), v);
     }
 }

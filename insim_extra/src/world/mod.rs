@@ -474,7 +474,8 @@ fn dispatch(inner: &mut World, packet: &insim::Packet, events: &mut Vec<WorldEve
                 inner.requests.extend(
                     World::SESSION_REQUESTS
                         .iter()
-                        .map(|t| t.clone().with_request_id(REQI).into()),
+                        .copied()
+                        .map(|t| t.with_request_id(REQI).into()),
                 );
             }
         },
@@ -576,7 +577,8 @@ impl World {
     pub fn startup() -> Vec<insim::Packet> {
         Self::STARTUP_REQUESTS
             .iter()
-            .map(|t| t.clone().with_request_id(REQI).into())
+            .copied()
+            .map(|t| t.with_request_id(REQI).into())
             .chain([TinyType::Ping.with_request_id(READY_REQI).into()])
             .collect()
     }
