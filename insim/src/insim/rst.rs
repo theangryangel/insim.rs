@@ -71,7 +71,7 @@ pub enum LapTimingInfo {
 
 impl LapTimingInfo {
     /// Read from u8
-    pub fn from_u8(val: u8) -> Self {
+    pub const fn from_u8(val: u8) -> Self {
         match val & 0xC0 {
             0x40 => LapTimingInfo::Standard(val & 0x03),
             0x80 => LapTimingInfo::Custom(val & 0x03),
@@ -81,7 +81,7 @@ impl LapTimingInfo {
     }
 
     /// Convert to u8
-    pub fn to_u8(self) -> u8 {
+    pub const fn to_u8(self) -> u8 {
         match self {
             LapTimingInfo::Standard(checkpoints) => 0x40 | (checkpoints & 0x03),
             LapTimingInfo::Custom(checkpoints) => 0x80 | (checkpoints & 0x03),

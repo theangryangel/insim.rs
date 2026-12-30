@@ -154,7 +154,7 @@ pub struct AiInput {
 
 impl AiInput {
     /// Headlights off
-    pub fn headlights_off(time: Option<Duration>) -> Self {
+    pub const fn headlights_off(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::HeadLights(1),
             time,
@@ -162,7 +162,7 @@ impl AiInput {
     }
 
     /// Headlights side
-    pub fn headlights_side(time: Option<Duration>) -> Self {
+    pub const fn headlights_side(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::HeadLights(2),
             time,
@@ -170,7 +170,7 @@ impl AiInput {
     }
 
     /// Headlights low
-    pub fn headlights_low(time: Option<Duration>) -> Self {
+    pub const fn headlights_low(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::HeadLights(3),
             time,
@@ -178,7 +178,7 @@ impl AiInput {
     }
 
     /// HeadLights high
-    pub fn headlights_high(time: Option<Duration>) -> Self {
+    pub const fn headlights_high(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::HeadLights(4),
             time,
@@ -186,7 +186,7 @@ impl AiInput {
     }
 
     /// Siren fast
-    pub fn siren_fast(time: Option<Duration>) -> Self {
+    pub const fn siren_fast(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Siren(1),
             time,
@@ -194,7 +194,7 @@ impl AiInput {
     }
 
     /// Siren low
-    pub fn siren_slow(time: Option<Duration>) -> Self {
+    pub const fn siren_slow(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Siren(2),
             time,
@@ -202,7 +202,7 @@ impl AiInput {
     }
 
     /// Horn: 1 to 5
-    pub fn horn(level: u8, time: Option<Duration>) -> Self {
+    pub const fn horn(level: u8, time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Horn(level as u16),
             time,
@@ -210,7 +210,7 @@ impl AiInput {
     }
 
     /// Flash lights
-    pub fn flash(time: Option<Duration>) -> Self {
+    pub const fn flash(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Flash(1),
             time,
@@ -218,7 +218,7 @@ impl AiInput {
     }
 
     /// Clutch: 0 to 65535
-    pub fn clutch(value: u16, time: Option<Duration>) -> Self {
+    pub const fn clutch(value: u16, time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Clutch(value),
             time,
@@ -226,7 +226,7 @@ impl AiInput {
     }
 
     /// Handbrake: 0 to 65535
-    pub fn handbrake(value: u16, time: Option<Duration>) -> Self {
+    pub const fn handbrake(value: u16, time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Handbrake(value),
             time,
@@ -234,7 +234,7 @@ impl AiInput {
     }
 
     /// Indicators cancel
-    pub fn indicators_cancel(time: Option<Duration>) -> Self {
+    pub const fn indicators_cancel(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Indicators(1),
             time,
@@ -242,7 +242,7 @@ impl AiInput {
     }
 
     /// Indicate left
-    pub fn indicators_left(time: Option<Duration>) -> Self {
+    pub const fn indicators_left(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Indicators(2),
             time,
@@ -250,7 +250,7 @@ impl AiInput {
     }
 
     /// Indicate right
-    pub fn indicators_right(time: Option<Duration>) -> Self {
+    pub const fn indicators_right(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Indicators(3),
             time,
@@ -258,7 +258,7 @@ impl AiInput {
     }
 
     /// Hazards
-    pub fn hazards(time: Option<Duration>) -> Self {
+    pub const fn hazards(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Indicators(4),
             time,
@@ -266,7 +266,7 @@ impl AiInput {
     }
 
     /// Gear: 0 to 254, or 255 for sequential
-    pub fn gear(value: u8, time: Option<Duration>) -> Self {
+    pub const fn gear(value: u8, time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Gear(value as u16),
             time,
@@ -274,7 +274,7 @@ impl AiInput {
     }
 
     /// Look ahead
-    pub fn look_ahead(time: Option<Duration>) -> Self {
+    pub const fn look_ahead(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Look(0),
             time,
@@ -282,7 +282,7 @@ impl AiInput {
     }
 
     /// Look left
-    pub fn look_left(time: Option<Duration>) -> Self {
+    pub const fn look_left(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Look(4),
             time,
@@ -290,7 +290,7 @@ impl AiInput {
     }
 
     /// Look left+
-    pub fn look_left_plus(time: Option<Duration>) -> Self {
+    pub const fn look_left_plus(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Look(5),
             time,
@@ -298,7 +298,7 @@ impl AiInput {
     }
 
     /// Look right
-    pub fn look_right(time: Option<Duration>) -> Self {
+    pub const fn look_right(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Look(6),
             time,
@@ -306,7 +306,7 @@ impl AiInput {
     }
 
     /// Look right+
-    pub fn look_right_plus(time: Option<Duration>) -> Self {
+    pub const fn look_right_plus(time: Option<Duration>) -> Self {
         Self {
             input: AiInputType::Look(7),
             time,
@@ -314,7 +314,7 @@ impl AiInput {
     }
 
     /// Toggle pitspeed limiter
-    pub fn pitspeed_toggle() -> Self {
+    pub const fn pitspeed_toggle() -> Self {
         Self {
             input: AiInputType::Pitspeed(AiInputToggle::Toggle),
             time: None,
@@ -322,7 +322,7 @@ impl AiInput {
     }
 
     /// Enable pitspeed limiter
-    pub fn pitspeed_on() -> Self {
+    pub const fn pitspeed_on() -> Self {
         Self {
             input: AiInputType::Pitspeed(AiInputToggle::On),
             time: None,
@@ -330,7 +330,7 @@ impl AiInput {
     }
 
     /// Disable pitspeed limiter
-    pub fn pitspeed_off() -> Self {
+    pub const fn pitspeed_off() -> Self {
         Self {
             input: AiInputType::Pitspeed(AiInputToggle::Off),
             time: None,
@@ -338,7 +338,7 @@ impl AiInput {
     }
 
     /// Toggle traction_control limiter
-    pub fn traction_control_toggle() -> Self {
+    pub const fn traction_control_toggle() -> Self {
         Self {
             input: AiInputType::TcDisable(AiInputToggle::Toggle),
             time: None,
@@ -346,7 +346,7 @@ impl AiInput {
     }
 
     /// Enable traction_control limiter
-    pub fn traction_control_on() -> Self {
+    pub const fn traction_control_on() -> Self {
         Self {
             input: AiInputType::TcDisable(AiInputToggle::Off),
             time: None,
@@ -354,7 +354,7 @@ impl AiInput {
     }
 
     /// Disable traction_control limiter
-    pub fn traction_control_off() -> Self {
+    pub const fn traction_control_off() -> Self {
         Self {
             input: AiInputType::TcDisable(AiInputToggle::On),
             time: None,
@@ -362,7 +362,7 @@ impl AiInput {
     }
 
     /// Stop all control
-    pub fn stop_control() -> Self {
+    pub const fn stop_control() -> Self {
         Self {
             input: AiInputType::StopControl,
             time: None,
@@ -370,7 +370,7 @@ impl AiInput {
     }
 
     /// Reset all inputs
-    pub fn reset_all_inputs() -> Self {
+    pub const fn reset_all_inputs() -> Self {
         Self {
             input: AiInputType::ResetAll,
             time: None,
@@ -378,7 +378,7 @@ impl AiInput {
     }
 
     /// Request LFS sends AI Info once
-    pub fn ai_info_once() -> Self {
+    pub const fn ai_info_once() -> Self {
         Self {
             input: AiInputType::SendAiInfo,
             time: None,
@@ -386,7 +386,7 @@ impl AiInput {
     }
 
     /// Request LFS sends AI Info at a given interval, or 0 to stop
-    pub fn ai_info_repeat(time: Duration) -> Self {
+    pub const fn ai_info_repeat(time: Duration) -> Self {
         Self {
             input: AiInputType::RepeatAiInfo,
             time: Some(time),
@@ -394,7 +394,7 @@ impl AiInput {
     }
 
     /// Set the help flags
-    pub fn set_help_flags(flags: AiHelpFlags) -> Self {
+    pub const fn set_help_flags(flags: AiHelpFlags) -> Self {
         Self {
             input: AiInputType::SetHelpFlags(flags),
             time: None,

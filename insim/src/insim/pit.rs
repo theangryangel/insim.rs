@@ -156,12 +156,12 @@ pub struct Pla {
 
 impl Pla {
     /// Did the player enter the pit lane?
-    pub fn entered_pitlane(&self) -> bool {
-        self.fact != PitLaneFact::Exit
+    pub const fn entered_pitlane(&self) -> bool {
+        !matches!(self.fact, PitLaneFact::Exit)
     }
 
     /// Did the player exit the pitlane?
-    pub fn exited_pitlane(&self) -> bool {
+    pub const fn exited_pitlane(&self) -> bool {
         !self.entered_pitlane()
     }
 }

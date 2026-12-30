@@ -85,17 +85,17 @@ pub struct Raw {
 
 impl Raw {
     /// Check if the floating flag is set
-    pub fn raw_floating(&self) -> bool {
+    pub const fn raw_floating(&self) -> bool {
         self.flags & 0x80 != 0
     }
 
     /// Helper to extract colour from flags (bits 0-2)
-    pub fn raw_colour(&self) -> u8 {
+    pub const fn raw_colour(&self) -> u8 {
         self.flags & 0x07
     }
 
     /// Helper to extract mapping from flags (bits 3-6)
-    pub fn raw_mapping(&self) -> u8 {
+    pub const fn raw_mapping(&self) -> u8 {
         (self.flags >> 3) & 0x0f
     }
 
@@ -237,7 +237,7 @@ macro_rules! define_object_info {
             }
 
             /// XYZ object position in raw scale
-            pub fn position(&self) -> &ObjectCoordinate {
+            pub const fn position(&self) -> &ObjectCoordinate {
                 match self {
                     $(
                         ObjectInfo::$variant(i) => &i.xyz,
@@ -247,7 +247,7 @@ macro_rules! define_object_info {
             }
 
             /// Mutable XYZ position in raw scale
-            pub fn position_mut(&mut self) -> &mut ObjectCoordinate {
+            pub const fn position_mut(&mut self) -> &mut ObjectCoordinate {
                 match self {
                     $(
                         ObjectInfo::$variant(i) => &mut i.xyz,
@@ -297,7 +297,7 @@ macro_rules! define_object_info {
             }
 
             /// Returns insim index value for ObjectInfo
-            pub fn index(&self) -> u8 {
+            pub const fn index(&self) -> u8 {
                 match self {
                     $(
                         ObjectInfo::$variant(_) => $index,

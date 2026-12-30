@@ -18,30 +18,30 @@ impl ObjectCoordinate {
 
     /// X (in metres)
     #[doc(alias = "x_meters")]
-    pub fn x_metres(&self) -> f32 {
+    pub const fn x_metres(&self) -> f32 {
         self.x as f32 / Self::SCALE as f32
     }
 
     /// Y (in metres)
     #[doc(alias = "y_meters")]
-    pub fn y_metres(&self) -> f32 {
+    pub const fn y_metres(&self) -> f32 {
         self.y as f32 / Self::SCALE as f32
     }
 
     /// Z (in metres)
     #[doc(alias = "z_meters")]
-    pub fn z_metres(&self) -> f32 {
+    pub const fn z_metres(&self) -> f32 {
         self.z as f32 / 4.0
     }
 
     /// X, Y, Z (in metres)
     #[doc(alias = "xyz_meters")]
-    pub fn xyz_metres(&self) -> (f32, f32, f32) {
+    pub const fn xyz_metres(&self) -> (f32, f32, f32) {
         (self.x_metres(), self.y_metres(), self.z_metres())
     }
 
     /// New ObjectCoordinate in raw units
-    pub fn new(x: i16, y: i16, z: u8) -> Self {
+    pub const fn new(x: i16, y: i16, z: u8) -> Self {
         Self { x, y, z }
     }
 }
@@ -49,7 +49,7 @@ impl ObjectCoordinate {
 #[cfg(feature = "glam")]
 impl ObjectCoordinate {
     /// Convert to glam Vec3, where xyz are in raw
-    pub fn to_ivec3(&self) -> glam::I16Vec3 {
+    pub const fn to_ivec3(&self) -> glam::I16Vec3 {
         glam::I16Vec3 {
             x: self.x,
             y: self.y,
@@ -58,7 +58,7 @@ impl ObjectCoordinate {
     }
 
     /// Convert from glam IVec3, where xyz are in raw
-    pub fn from_ivec3(other: glam::I16Vec3) -> Self {
+    pub const fn from_ivec3(other: glam::I16Vec3) -> Self {
         Self {
             x: other.x,
             y: other.y,
@@ -68,7 +68,7 @@ impl ObjectCoordinate {
 
     /// Convert to glam DVec3, where xyz are in metres
     #[doc(alias = "to_dvec3_meters")]
-    pub fn to_dvec3_metres(&self) -> glam::DVec3 {
+    pub const fn to_dvec3_metres(&self) -> glam::DVec3 {
         glam::DVec3 {
             x: (self.x as f64 / 16.0),
             y: (self.y as f64 / 16.0),
@@ -88,7 +88,7 @@ impl ObjectCoordinate {
 
     /// Convert to glam Vec3, where xyz are in metres
     #[doc(alias = "to_vec3_meters")]
-    pub fn to_vec3_metres(&self) -> glam::Vec3 {
+    pub const fn to_vec3_metres(&self) -> glam::Vec3 {
         glam::Vec3 {
             x: (self.x as f32 / 16.0),
             y: (self.y as f32 / 16.0),

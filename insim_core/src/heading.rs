@@ -79,7 +79,7 @@ macro_rules! define_heading {
             }
 
             /// The heading in degrees, in `[0, 360)`.
-            pub fn to_degrees(self) -> f64 {
+            pub const fn to_degrees(self) -> f64 {
                 let centred =
                     (self.0 as i64 - Self::ZERO_OFFSET as i64).rem_euclid(Self::FULL_TURN as i64);
                 centred as f64 * 180.0 / Self::HALF_TURN as f64
@@ -91,13 +91,13 @@ macro_rules! define_heading {
             }
 
             /// The heading in radians, in `[0, 2π)`.
-            pub fn to_radians(self) -> f64 {
+            pub const fn to_radians(self) -> f64 {
                 self.to_degrees().to_radians()
             }
 
             /// The opposite direction (180° rotation). Exact - a half-turn is a
             /// whole number of wire units.
-            pub fn opposite(self) -> Self {
+            pub const fn opposite(self) -> Self {
                 Self(self.0.wrapping_add(Self::HALF_TURN as $inner))
             }
 
@@ -110,7 +110,7 @@ macro_rules! define_heading {
             /// wider Rust ecosystem - `glam`, `nalgebra`, and `std` all spell it
             /// this way, and these headings interoperate with those libraries.
             #[doc(alias = "normalise")]
-            pub fn normalize(self) -> Self {
+            pub const fn normalize(self) -> Self {
                 self
             }
         }

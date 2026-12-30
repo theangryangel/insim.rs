@@ -24,32 +24,32 @@ impl Coordinate {
 
     /// X (in metres)
     #[doc(alias = "x_meters")]
-    pub fn x_metres(&self) -> f32 {
+    pub const fn x_metres(&self) -> f32 {
         self.x as f32 / Self::SCALE as f32
     }
 
     /// Y (in metres)
     #[doc(alias = "y_meters")]
-    pub fn y_metres(&self) -> f32 {
+    pub const fn y_metres(&self) -> f32 {
         self.y as f32 / Self::SCALE as f32
     }
 
     /// Z (in metres)
     #[doc(alias = "z_meters")]
-    pub fn z_metres(&self) -> f32 {
+    pub const fn z_metres(&self) -> f32 {
         self.z as f32 / Self::SCALE as f32
     }
 
     /// X, Y, Z (in metres)
     #[doc(alias = "xyz_meters")]
-    pub fn xyz_metres(&self) -> (f32, f32, f32) {
+    pub const fn xyz_metres(&self) -> (f32, f32, f32) {
         (self.x_metres(), self.y_metres(), self.z_metres())
     }
 
     /// Convert to glam Vec3, where xyz are in metres
     #[cfg(feature = "glam")]
     #[doc(alias = "to_vec3_meters")]
-    pub fn to_vec3_metres(self) -> glam::Vec3 {
+    pub const fn to_vec3_metres(self) -> glam::Vec3 {
         glam::Vec3::new(
             self.x as f32 / Self::SCALE as f32,
             self.y as f32 / Self::SCALE as f32,
@@ -71,7 +71,7 @@ impl Coordinate {
     /// Convert to glam Vec3, where xyz are in metres
     #[cfg(feature = "glam")]
     #[doc(alias = "to_dvec3_meters")]
-    pub fn to_dvec3_metres(self) -> glam::DVec3 {
+    pub const fn to_dvec3_metres(self) -> glam::DVec3 {
         glam::DVec3::new(
             self.x as f64 / Self::SCALE as f64,
             self.y as f64 / Self::SCALE as f64,
@@ -92,13 +92,13 @@ impl Coordinate {
 
     /// Convert to glam Vec3, where xyz are in the internal representation of 65536 = 1m
     #[cfg(feature = "glam")]
-    pub fn to_vec3(self) -> glam::Vec3 {
+    pub const fn to_vec3(self) -> glam::Vec3 {
         glam::Vec3::new(self.x as f32, self.y as f32, self.z as f32)
     }
 
     /// Convert from glam Vec3, where the Vec3 represents 65536 = 1m
     #[cfg(feature = "glam")]
-    pub fn from_vec3(other: glam::Vec3) -> Self {
+    pub const fn from_vec3(other: glam::Vec3) -> Self {
         Self {
             x: other.x as i32,
             y: other.y as i32,
@@ -108,13 +108,13 @@ impl Coordinate {
 
     /// Convert to glam IVec3, where xyz are in the internal representation of 65536 = 1m
     #[cfg(feature = "glam")]
-    pub fn to_ivec3(self) -> glam::IVec3 {
+    pub const fn to_ivec3(self) -> glam::IVec3 {
         glam::IVec3::new(self.x, self.y, self.z)
     }
 
     /// Convert from glam IVec3, where the Vec3 represents 65536 = 1m
     #[cfg(feature = "glam")]
-    pub fn from_ivec3(other: glam::IVec3) -> Self {
+    pub const fn from_ivec3(other: glam::IVec3) -> Self {
         Self {
             x: other.x,
             y: other.y,

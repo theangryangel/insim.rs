@@ -24,12 +24,12 @@ impl ConnectionId {
     pub const ALL: ConnectionId = ConnectionId(255);
 
     /// Is this a "local" connection
-    pub fn local(&self) -> bool {
+    pub const fn local(&self) -> bool {
         matches!(self, &Self::LOCAL)
     }
 
     /// Is this referencing "all" connections
-    pub fn all(&self) -> bool {
+    pub const fn all(&self) -> bool {
         matches!(self, &Self::ALL)
     }
 }

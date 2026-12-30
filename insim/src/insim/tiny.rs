@@ -135,8 +135,8 @@ pub struct Tiny {
 
 impl Tiny {
     /// Is this a keepalive/ping request?
-    pub fn is_keepalive(&self) -> bool {
-        self.subt == TinyType::None && self.reqi == RequestId(0)
+    pub const fn is_keepalive(&self) -> bool {
+        matches!(self.subt, TinyType::None) && self.reqi.0 == 0
     }
 }
 

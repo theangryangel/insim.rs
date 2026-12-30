@@ -32,17 +32,17 @@ macro_rules! define_vehicles {
 
         impl Vehicle {
             /// This is a built-in vehicle?
-            pub fn is_builtin(&self) -> bool {
+            pub const fn is_builtin(&self) -> bool {
                 !matches!(self, Vehicle::Mod(_))
             }
 
             /// Is this a user modification?
-            pub fn is_mod(&self) -> bool {
+            pub const fn is_mod(&self) -> bool {
                 matches!(self, Vehicle::Mod(_))
             }
 
             /// What content tier is required for this vehicle?
-            pub fn license(&self) -> License {
+            pub const fn license(&self) -> License {
                 match self {
                     $(Vehicle::$variant => License::$license,)*
                     Vehicle::Mod(_) => License::S3,

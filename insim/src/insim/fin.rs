@@ -41,7 +41,7 @@ generate_bitflag_helpers! {
 
 impl RaceConfirmFlags {
     /// Was the player disqualified for any reason?
-    pub fn is_disqualified(&self) -> bool {
+    pub const fn is_disqualified(&self) -> bool {
         self.contains(RaceConfirmFlags::PENALTY_DT)
             || self.contains(RaceConfirmFlags::PENALTY_SG)
             || self.contains(RaceConfirmFlags::DID_NOT_PIT)
@@ -49,18 +49,18 @@ impl RaceConfirmFlags {
 
     /// Was the player disqualified for any reason?
     #[deprecated = "Prefer is_disqualified"]
-    pub fn disqualified(&self) -> bool {
+    pub const fn disqualified(&self) -> bool {
         self.is_disqualified()
     }
 
     /// Did the player receive any time penalties?
-    pub fn has_time_penalty(&self) -> bool {
+    pub const fn has_time_penalty(&self) -> bool {
         self.contains(RaceConfirmFlags::PENALTY_30) || self.contains(RaceConfirmFlags::PENALTY_45)
     }
 
     /// Did the player receive any time penalties?
     #[deprecated = "Prefer has_time_penalty"]
-    pub fn time_penalty(&self) -> bool {
+    pub const fn time_penalty(&self) -> bool {
         self.has_time_penalty()
     }
 }

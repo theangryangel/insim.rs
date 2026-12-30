@@ -76,108 +76,117 @@ pub struct BtnStyle {
 }
 
 impl BtnStyle {
+    const EMPTY: Self = Self {
+        colour: BtnStyleColour::NotEditable,
+        flags: BtnStyleFlags::empty(),
+    };
+
     /// Light grey / NotEditable
-    pub fn light_grey(mut self) -> Self {
+    pub const fn light_grey(mut self) -> Self {
         self.colour = BtnStyleColour::NotEditable;
         self
     }
 
     /// Yellow/ Title
-    pub fn yellow(mut self) -> Self {
+    pub const fn yellow(mut self) -> Self {
         self.colour = BtnStyleColour::Title;
         self
     }
 
     /// Black / UnselectedText
-    pub fn black(mut self) -> Self {
+    pub const fn black(mut self) -> Self {
         self.colour = BtnStyleColour::UnselectedText;
         self
     }
 
     /// White / SelectedText
-    pub fn white(mut self) -> Self {
+    pub const fn white(mut self) -> Self {
         self.colour = BtnStyleColour::SelectedText;
         self
     }
 
     /// Green / Ok
-    pub fn green(mut self) -> Self {
+    pub const fn green(mut self) -> Self {
         self.colour = BtnStyleColour::Ok;
         self
     }
 
     /// Red / Cancel
-    pub fn red(mut self) -> Self {
+    pub const fn red(mut self) -> Self {
         self.colour = BtnStyleColour::Cancel;
         self
     }
 
     /// Pale blue / TextString
-    pub fn pale_blue(mut self) -> Self {
+    pub const fn pale_blue(mut self) -> Self {
         self.colour = BtnStyleColour::TextString;
         self
     }
 
     /// Grey / Unavailable
-    pub fn grey(mut self) -> Self {
+    pub const fn grey(mut self) -> Self {
         self.colour = BtnStyleColour::Unavailable;
         self
     }
 
     /// Common interactive style: light button with black text.
-    pub fn style_interactive() -> Self {
-        Self::default().light().black()
+    pub const fn style_interactive() -> Self {
+        Self::EMPTY.light().black()
     }
 
     /// Common active style: light button with white text.
-    pub fn style_active() -> Self {
-        Self::default().light().white()
+    pub const fn style_active() -> Self {
+        Self::EMPTY.light().white()
     }
 
     /// Common read-only style: light button with light-grey text.
-    pub fn style_readonly() -> Self {
-        Self::default().light().light_grey()
+    pub const fn style_readonly() -> Self {
+        Self::EMPTY.light().light_grey()
     }
 
     /// Common title style: light button with yellow text.
-    pub fn style_title() -> Self {
-        Self::default().light().yellow()
+    pub const fn style_title() -> Self {
+        Self::EMPTY.light().yellow()
     }
 
     /// Common unavailable style: light button with grey text.
-    pub fn style_unavailable() -> Self {
-        Self::default().light().grey()
+    pub const fn style_unavailable() -> Self {
+        Self::EMPTY.light().grey()
     }
 
     /// Set button as clickable
-    pub fn clickable(mut self) -> Self {
-        self.flags.set(BtnStyleFlags::CLICK, true);
+    pub const fn clickable(mut self) -> Self {
+        self.flags = self.flags.union(BtnStyleFlags::CLICK);
         self
     }
 
     /// Light button
-    pub fn light(mut self) -> Self {
-        self.flags.set(BtnStyleFlags::LIGHT, true);
-        self.flags.set(BtnStyleFlags::DARK, false);
+    pub const fn light(mut self) -> Self {
+        self.flags = self
+            .flags
+            .union(BtnStyleFlags::LIGHT)
+            .difference(BtnStyleFlags::DARK);
         self
     }
 
     /// Dark button
-    pub fn dark(mut self) -> Self {
-        self.flags.set(BtnStyleFlags::DARK, true);
-        self.flags.set(BtnStyleFlags::LIGHT, false);
+    pub const fn dark(mut self) -> Self {
+        self.flags = self
+            .flags
+            .union(BtnStyleFlags::DARK)
+            .difference(BtnStyleFlags::LIGHT);
         self
     }
 
     /// Align text left
-    pub fn align_left(mut self) -> Self {
-        self.flags.set(BtnStyleFlags::LEFT, true);
+    pub const fn align_left(mut self) -> Self {
+        self.flags = self.flags.union(BtnStyleFlags::LEFT);
         self
     }
 
     /// Align text right
-    pub fn align_right(mut self) -> Self {
-        self.flags.set(BtnStyleFlags::RIGHT, true);
+    pub const fn align_right(mut self) -> Self {
+        self.flags = self.flags.union(BtnStyleFlags::RIGHT);
         self
     }
 }

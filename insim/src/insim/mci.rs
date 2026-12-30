@@ -85,12 +85,12 @@ pub struct CompCar {
 
 impl CompCar {
     /// This is the first compcar in this set of MCI packets
-    pub fn is_first(&self) -> bool {
+    pub const fn is_first(&self) -> bool {
         self.info.is_first()
     }
 
     /// This is the last compcar in this set of MCI packets
-    pub fn is_last(&self) -> bool {
+    pub const fn is_last(&self) -> bool {
         self.info.is_last()
     }
 
