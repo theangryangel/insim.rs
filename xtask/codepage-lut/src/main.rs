@@ -242,38 +242,45 @@ fn emit_rust() -> String {
 
     out.push_str(
         "
+#[inline]
 pub(super) fn decode_override(marker: char, byte: u8) -> Option<char> {
     SINGLE_BYTE_OVERRIDES
         .iter()
         .find_map(|&(m, b, ch)| (m == marker && b == byte).then_some(ch))
 }
 
+#[inline]
 pub(super) fn has_decode_overrides(marker: char) -> bool {
     SINGLE_BYTE_OVERRIDES.iter().any(|&(m, _, _)| m == marker)
 }
 
+#[inline]
 pub(super) fn encode_override(marker: char, ch: char) -> Option<u8> {
     SINGLE_BYTE_OVERRIDES
         .iter()
         .find_map(|&(m, b, mapped)| (m == marker && mapped == ch).then_some(b))
 }
 
+#[inline]
 pub(super) fn has_encode_overrides(marker: char) -> bool {
     SINGLE_BYTE_OVERRIDES.iter().any(|&(m, _, _)| m == marker)
 }
 
+#[inline]
 pub(super) fn is_encode_disallowed(marker: char, ch: char) -> bool {
     SINGLE_BYTE_OVERRIDES
         .iter()
         .any(|&(m, b, mapped)| m == marker && b.is_ascii() && char::from(b) == ch && mapped != ch)
 }
 
+#[inline]
 pub(super) fn has_encode_disallowed(marker: char) -> bool {
     SINGLE_BYTE_OVERRIDES
         .iter()
         .any(|&(m, b, mapped)| m == marker && b.is_ascii() && char::from(b) != mapped)
 }
 
+#[inline]
 pub(super) fn is_any_encode_disallowed_byte(byte: u8) -> bool {
     SINGLE_BYTE_OVERRIDES
         .iter()

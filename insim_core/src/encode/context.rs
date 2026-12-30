@@ -185,33 +185,33 @@ impl<'a> EncodeContext<'a> {
         codepage: crate::string::codepages::Codepage,
     ) -> Result<(), super::EncodeError> {
         self.op(name, true, |writer| {
-            let new =
-                crate::string::codepages::to_lossy_bytes_with_codepage(val.as_ref(), codepage);
+            let start = writer.buf.len();
+            crate::string::codepages::to_lossy_bytes_with_codepage_into(
+                val.as_ref(),
+                codepage,
+                writer.buf,
+            );
+            let written = writer.buf.len() - start;
             let max_len = if trailing_nul { len - 1 } else { len };
-            if new.len() > max_len {
+            if written > max_len {
+                writer.buf.truncate(start);
                 return Err(super::EncodeErrorKind::OutOfRange {
                     min: 0,
                     max: max_len,
-                    found: new.len(),
+                    found: written,
                 }
                 .into());
             }
-            let len_to_write = new.len().min(max_len);
-            writer.buf.extend_from_slice(&new[..len_to_write]);
 
             if let Some(alignment) = align_to {
                 let mask = alignment - 1;
-                let min_total = if trailing_nul {
-                    len_to_write + 1
-                } else {
-                    len_to_write
-                };
+                let min_total = if trailing_nul { written + 1 } else { written };
                 let round_to = ((min_total + mask) & !mask).min(len);
-                if round_to > len_to_write {
-                    writer.buf.put_bytes(0, round_to - len_to_write);
+                if round_to > written {
+                    writer.buf.put_bytes(0, round_to - written);
                 }
             } else {
-                writer.buf.put_bytes(0, len - len_to_write);
+                writer.buf.put_bytes(0, len - written);
             }
             Ok(())
         })

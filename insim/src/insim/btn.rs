@@ -456,29 +456,29 @@ impl Encode for Btn {
         ctx.encode("h", &self.h)?;
 
         if let Some(caption) = &self.caption {
-            let caption = insim_core::string::codepages::to_lossy_bytes(caption);
-            let text = insim_core::string::codepages::to_lossy_bytes(&self.text);
+            let start = ctx.buf.len();
+            ctx.buf.put_u8(0);
+            insim_core::string::codepages::to_lossy_bytes_into(caption, ctx.buf);
+            ctx.buf.put_u8(0);
+            insim_core::string::codepages::to_lossy_bytes_into(&self.text, ctx.buf);
 
-            if (caption.len() + text.len()) > (BTN_TEXT_MAX_LEN - 2) {
+            let written = ctx.buf.len() - start;
+            if written > BTN_TEXT_MAX_LEN {
+                ctx.buf.truncate(start);
                 return Err(insim_core::EncodeErrorKind::OutOfRange {
                     min: 0,
                     max: BTN_TEXT_MAX_LEN - 2,
-                    found: caption.len() + text.len(),
+                    found: written - 2,
                 }
                 .context("Btn: Caption + text too large"));
             }
 
-            ctx.buf.put_u8(0);
-            ctx.buf.extend_from_slice(&caption);
-            ctx.buf.put_u8(0);
-            ctx.buf.extend_from_slice(&text);
-
-            let written = caption.len() + text.len() + 2;
             if written < BTN_TEXT_MAX_LEN {
                 let align_to = BTN_TEXT_ALIGN - 1;
-                let round_to = (written + align_to) & !align_to;
-                let round_to = round_to.min(BTN_TEXT_MAX_LEN);
-                ctx.buf.put_bytes(0, round_to - written);
+                let round_to = ((written + align_to) & !align_to).min(BTN_TEXT_MAX_LEN);
+                if round_to > written {
+                    ctx.buf.put_bytes(0, round_to - written);
+                }
             }
         } else {
             ctx.encode_codepage("text", &self.text, 240, Some(4), false)?;

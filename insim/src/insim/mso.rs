@@ -116,18 +116,28 @@ impl Encode for Mso {
             let name = &self.msg[..self.textstart as usize];
             let msg = &self.msg[(self.textstart as usize)..];
 
-            let mut name = codepages::to_lossy_bytes(name);
-            let msg = codepages::to_lossy_bytes(msg);
+            let textstart_pos = ctx.buf.len();
+            ctx.buf.put_u8(0); // placeholder for wire textstart
+
+            let name_start = ctx.buf.len();
+            codepages::to_lossy_bytes_into(name, ctx.buf);
+            let mut name_end = ctx.buf.len();
+
+            codepages::to_lossy_bytes_into(msg, ctx.buf);
+            let mut end = ctx.buf.len();
 
             // The body is encoded independently with a Latin default. Restore that
             // state at the boundary if the name switched to another code page.
             let mut active = codepages::Codepage::Latin;
+            let encoded_name = &ctx.buf[name_start..name_end];
             let mut i = 0;
-            while i + 1 < name.len() {
-                if name[i] == b'^' {
-                    if name[i + 1] == b'8' {
+            while i + 1 < encoded_name.len() {
+                if encoded_name[i] == b'^' {
+                    if encoded_name[i + 1] == b'8' {
                         active = codepages::Codepage::Latin;
-                    } else if let Ok(cp) = codepages::Codepage::try_from(char::from(name[i + 1])) {
+                    } else if let Ok(cp) =
+                        codepages::Codepage::try_from(char::from(encoded_name[i + 1]))
+                    {
                         active = cp;
                     }
                     i += 2;
@@ -135,41 +145,37 @@ impl Encode for Mso {
                     i += 1;
                 }
             }
-            let body_sets_codepage = msg.len() >= 2
-                && msg[0] == b'^'
-                && (msg[1] == b'8' || codepages::Codepage::try_from(char::from(msg[1])).is_ok());
+            let body = &ctx.buf[name_end..end];
+            let body_sets_codepage = body.len() >= 2
+                && body[0] == b'^'
+                && (body[1] == b'8' || codepages::Codepage::try_from(char::from(body[1])).is_ok());
             if active != codepages::Codepage::Latin && !body_sets_codepage {
-                name.to_mut().extend_from_slice(b"^L");
+                ctx.buf.extend_from_slice(b"\0\0");
+                ctx.buf.copy_within(name_end..end, name_end + 2);
+                ctx.buf[name_end..name_end + 2].copy_from_slice(b"^L");
+                name_end += 2;
+                end += 2;
             }
 
-            if (name.len() + msg.len()) > (MSO_MSG_MAX_LEN - 1) {
+            let written = end - name_start;
+            if written > (MSO_MSG_MAX_LEN - 1) {
+                ctx.buf.truncate(textstart_pos);
                 return Err(insim_core::EncodeErrorKind::OutOfRange {
                     min: 0,
                     max: MSO_MSG_ALIGN,
-                    found: name.len() + msg.len(),
+                    found: written,
                 }
                 .context("Mso: name + msg"));
             }
 
-            let textstart = name.len() as u8;
+            ctx.buf[textstart_pos] = (name_end - name_start) as u8;
 
-            ctx.buf.put_u8(textstart);
-
-            let mut remaining = MSO_MSG_MAX_LEN;
-
-            let name_len_to_write = name.len().min(remaining);
-            ctx.buf.extend_from_slice(&name[..name_len_to_write]);
-            remaining -= name_len_to_write;
-
-            let msg_len_to_write = msg.len().min(remaining);
-            ctx.buf.extend_from_slice(&msg[..msg_len_to_write]);
-
-            let written = name_len_to_write + msg_len_to_write;
-            if remaining > 0 {
+            if written < MSO_MSG_MAX_LEN {
                 let align_to = MSO_MSG_ALIGN - 1;
-                let round_to = (written + align_to) & !align_to;
-                let round_to = round_to.min(MSO_MSG_MAX_LEN);
-                ctx.buf.put_bytes(0, round_to - written);
+                let round_to = ((written + align_to) & !align_to).min(MSO_MSG_MAX_LEN);
+                if round_to > written {
+                    ctx.buf.put_bytes(0, round_to - written);
+                }
             }
         } else {
             ctx.buf.put_u8(0);
