@@ -155,14 +155,16 @@ impl Codepage {
         }
     }
 
-    fn decode(self, input: &[u8]) -> Cow<'_, str> {
+    fn has_decode_override_in(self, input: &[u8]) -> bool {
         let marker = char::from(self);
-        let has_override_byte = super::codepages_lut::has_decode_overrides(marker)
+        super::codepages_lut::has_decode_overrides(marker)
             && input
                 .iter()
-                .any(|&b| super::codepages_lut::decode_override(marker, b).is_some());
+                .any(|&b| super::codepages_lut::decode_override(marker, b).is_some())
+    }
 
-        if !has_override_byte {
+    fn decode(self, input: &[u8]) -> Cow<'_, str> {
+        if !self.has_decode_override_in(input) {
             if input.is_ascii() {
                 return Cow::Borrowed(
                     str::from_utf8(input)
@@ -174,21 +176,16 @@ impl Codepage {
         }
 
         let mut result = String::with_capacity(input.len());
-        let mut dst = [0u8; SCRATCH_BUF_LEN];
-        self.decode_into(input, &mut result, &mut dst);
+        self.decode_into(input, &mut result);
         result.into()
     }
 
-    fn decode_into(self, input: &[u8], out: &mut String, dst: &mut [u8]) {
+    fn decode_into(self, input: &[u8], out: &mut String) {
         let marker = char::from(self);
         let encoding = self.encoding();
-        let has_override_byte = super::codepages_lut::has_decode_overrides(marker)
-            && input
-                .iter()
-                .any(|&b| super::codepages_lut::decode_override(marker, b).is_some());
 
-        if !has_override_byte {
-            decode_chunk_into(encoding, input, out, dst);
+        if !self.has_decode_override_in(input) {
+            decode_chunk_into(encoding, input, out);
             return;
         }
 
@@ -203,7 +200,7 @@ impl Codepage {
 
             if let Some(ch) = super::codepages_lut::decode_override(marker, input[i]) {
                 if chunk_start < i {
-                    decode_chunk_into(encoding, &input[chunk_start..i], out, dst);
+                    decode_chunk_into(encoding, &input[chunk_start..i], out);
                 }
                 out.push(ch);
                 i += 1;
@@ -214,17 +211,12 @@ impl Codepage {
         }
 
         if chunk_start < input.len() {
-            decode_chunk_into(encoding, &input[chunk_start..], out, dst);
+            decode_chunk_into(encoding, &input[chunk_start..], out);
         }
     }
 }
 
-fn decode_chunk_into(
-    encoding: &'static encoding_rs::Encoding,
-    input: &[u8],
-    out: &mut String,
-    dst: &mut [u8],
-) {
+fn decode_chunk_into(encoding: &'static encoding_rs::Encoding, input: &[u8], out: &mut String) {
     if input.is_ascii() {
         out.push_str(
             str::from_utf8(input).expect("we already checked if this was only ascii characters"),
@@ -234,10 +226,11 @@ fn decode_chunk_into(
 
     let mut decoder = encoding.new_decoder_without_bom_handling();
     let mut src_offset = 0;
+    let mut dst = [0u8; SCRATCH_BUF_LEN];
 
     loop {
         let (res, src_read, dst_written, _) =
-            decoder.decode_to_utf8(&input[src_offset..], dst, true);
+            decoder.decode_to_utf8(&input[src_offset..], &mut dst, true);
         out.push_str(
             str::from_utf8(&dst[..dst_written]).expect("encoding_rs always produces valid UTF-8"),
         );
@@ -247,6 +240,24 @@ fn decode_chunk_into(
             encoding_rs::CoderResult::OutputFull => {},
         }
     }
+}
+
+fn has_ascii_codepage_switch(input: &[u8]) -> bool {
+    let mut i = 0;
+    while i + 1 < input.len() {
+        if input[i] == CONTROL_BYTE {
+            let next = input[i + 1];
+            if next == CONTROL_BYTE {
+                i += 2;
+                continue;
+            }
+            if Codepage::try_from(char::from(next)).is_ok() {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 const DEFAULT_CODEPAGE: Codepage = Codepage::Latin;
@@ -276,6 +287,50 @@ pub fn to_lossy_bytes_with_codepage(input: &str, codepage: Codepage) -> Cow<'_, 
         return input.as_bytes().into();
     }
     let mut output = Vec::with_capacity(input.len());
+    write_lossy_bytes_with_codepage(input, codepage, &mut output);
+    output.into()
+}
+
+/// Encode text directly into `output` using the default Latin code page.
+#[inline]
+pub fn to_lossy_bytes_into(input: &str, output: &mut bytes::BytesMut) {
+    to_lossy_bytes_with_codepage_into(input, DEFAULT_CODEPAGE, output);
+}
+
+/// Encode text directly into `output` using `codepage` as the initial encoding and the
+/// target of `^8` resets.
+#[inline]
+pub fn to_lossy_bytes_with_codepage_into(
+    input: &str,
+    codepage: Codepage,
+    output: &mut bytes::BytesMut,
+) {
+    if input.is_ascii()
+        && (!input
+            .bytes()
+            .any(super::codepages_lut::is_any_encode_disallowed_byte)
+            || (!super::codepages_lut::has_encode_disallowed(char::from(codepage))
+                && !input.as_bytes().contains(&CONTROL_BYTE)))
+    {
+        output.extend_from_slice(input.as_bytes());
+        return;
+    }
+    write_lossy_bytes_with_codepage_bytes_mut(input, codepage, output);
+}
+
+fn write_lossy_bytes_with_codepage_bytes_mut(
+    input: &str,
+    codepage: Codepage,
+    output: &mut bytes::BytesMut,
+) {
+    write_lossy_bytes_with_codepage(input, codepage, output);
+}
+
+fn write_lossy_bytes_with_codepage<B: bytes::BufMut>(
+    input: &str,
+    codepage: Codepage,
+    output: &mut B,
+) {
     let mut active = codepage;
     let mut start = 0;
     let mut i = 0;
@@ -295,8 +350,8 @@ pub fn to_lossy_bytes_with_codepage(input: &str, codepage: Codepage) -> Cow<'_, 
             Codepage::try_from(char::from(bytes[i + 1])).ok()
         };
         if let Some(next) = next {
-            encode_segment_into(&input[start..i], active, &mut output);
-            output.extend_from_slice(&bytes[i..i + 2]);
+            encode_segment_into(&input[start..i], active, output);
+            output.put_slice(&bytes[i..i + 2]);
             active = next;
             i += 2;
             start = i;
@@ -304,11 +359,10 @@ pub fn to_lossy_bytes_with_codepage(input: &str, codepage: Codepage) -> Cow<'_, 
             i += 1;
         }
     }
-    encode_segment_into(&input[start..], active, &mut output);
-    output.into()
+    encode_segment_into(&input[start..], active, output);
 }
 
-fn encode_segment_into(input: &str, codepage: Codepage, output: &mut Vec<u8>) {
+fn encode_segment_into<B: bytes::BufMut>(input: &str, codepage: Codepage, output: &mut B) {
     let initial_marker = char::from(codepage);
     if input.is_ascii()
         && (!super::codepages_lut::has_encode_disallowed(initial_marker)
@@ -318,7 +372,7 @@ fn encode_segment_into(input: &str, codepage: Codepage, output: &mut Vec<u8>) {
     {
         // All codepages share ASCII values except where LFS overrides a single byte
         // (e.g. 0x5C in Japanese/Korean).
-        output.extend_from_slice(input.as_bytes());
+        output.put_slice(input.as_bytes());
         return;
     }
 
@@ -345,7 +399,7 @@ fn encode_segment_into(input: &str, codepage: Codepage, output: &mut Vec<u8>) {
             src_offset += c.len_utf8();
 
             if let Some(byte) = super::codepages_lut::encode_override(current_control, c) {
-                output.push(byte);
+                output.put_u8(byte);
                 continue;
             }
 
@@ -363,7 +417,7 @@ fn encode_segment_into(input: &str, codepage: Codepage, output: &mut Vec<u8>) {
         );
 
         // push whatever was successfully encoded
-        output.extend_from_slice(&dst[..dst_written]);
+        output.put_slice(&dst[..dst_written]);
         src_offset += src_read;
 
         match res {
@@ -375,9 +429,9 @@ fn encode_segment_into(input: &str, codepage: Codepage, output: &mut Vec<u8>) {
     }
 }
 
-fn switch_and_encode_char(
+fn switch_and_encode_char<B: bytes::BufMut>(
     c: char,
-    output: &mut Vec<u8>,
+    output: &mut B,
     current_control: &mut char,
     encoder: &mut encoding_rs::Encoder,
 ) {
@@ -386,7 +440,7 @@ fn switch_and_encode_char(
         .find(|&&candidate| candidate != *current_control)
     else {
         // We found nothing, post the fallback character
-        output.push(b'?');
+        output.put_u8(b'?');
         return;
     };
 
@@ -396,9 +450,9 @@ fn switch_and_encode_char(
     let mut next_encoder = candidate_encoding.new_encoder();
 
     if let Some(byte) = super::codepages_lut::encode_override(candidate_control, c) {
-        output.push(CONTROL_BYTE);
-        output.push(candidate_control as u8);
-        output.push(byte);
+        output.put_u8(CONTROL_BYTE);
+        output.put_u8(candidate_control as u8);
+        output.put_u8(byte);
     } else {
         let mut utf8_buf = [0u8; 4];
         let mut encoded = [0u8; 4];
@@ -408,13 +462,13 @@ fn switch_and_encode_char(
 
         // Lookup table guarantees this, but be defensive in case of drift.
         if !matches!(res, encoding_rs::EncoderResult::InputEmpty) {
-            output.push(b'?');
+            output.put_u8(b'?');
             return;
         }
 
-        output.push(CONTROL_BYTE);
-        output.push(candidate_control as u8);
-        output.extend_from_slice(&encoded[..written]);
+        output.put_u8(CONTROL_BYTE);
+        output.put_u8(candidate_control as u8);
+        output.put_slice(&encoded[..written]);
     }
 
     // switch the encoder to the new codepage for the remainder
@@ -443,8 +497,7 @@ pub fn to_lossy_string_with_codepage(input: &[u8], codepage: Codepage) -> Cow<'_
     }
 
     let mut result = String::new();
-    let mut dst = [0u8; SCRATCH_BUF_LEN];
-    let (seg_start, _) = decode_segments_into(input, codepage, codepage, &mut result, &mut dst);
+    let (seg_start, _) = decode_segments_into(input, codepage, codepage, &mut result);
 
     // If no code page marker appeared (e.g. only colour codes or `^^`), decode the
     // full input directly so ASCII strings stay zero-copy (`Cow::Borrowed`).
@@ -470,14 +523,13 @@ pub fn to_lossy_string_with_split(
         return (to_lossy_string_with_codepage(input, codepage), 0);
     }
 
-    // Fast path: pure ASCII with no `^` markers and no per-codepage byte overrides
-    // maps 1:1 to UTF-8, so both the string and the split offset require no work.
+    // Fast path: pure ASCII with no code page switches and no per-codepage byte overrides
+    // maps 1:1 to UTF-8 (colour codes and `^8` stay verbatim), so both the string and the
+    // split offset require no allocation or copy.
     if input.is_ascii()
-        && !input.contains(&CONTROL_BYTE)
-        && (!super::codepages_lut::has_decode_overrides(char::from(codepage))
-            || !input
-                .iter()
-                .any(|&b| super::codepages_lut::decode_override(char::from(codepage), b).is_some()))
+        && !codepage.has_decode_override_in(input)
+        && !has_ascii_codepage_switch(&input[..split])
+        && !has_ascii_codepage_switch(&input[split..])
     {
         return (
             Cow::Borrowed(str::from_utf8(input).expect("checked is_ascii")),
@@ -486,11 +538,9 @@ pub fn to_lossy_string_with_split(
     }
 
     let mut result = String::with_capacity(input.len());
-    let mut dst = [0u8; SCRATCH_BUF_LEN];
-    let (_, active) =
-        decode_segments_into(&input[..split], codepage, codepage, &mut result, &mut dst);
+    let (_, active) = decode_segments_into(&input[..split], codepage, codepage, &mut result);
     let utf8_split = result.len();
-    let _ = decode_segments_into(&input[split..], codepage, active, &mut result, &mut dst);
+    let _ = decode_segments_into(&input[split..], codepage, active, &mut result);
 
     (Cow::Owned(result), utf8_split)
 }
@@ -506,7 +556,6 @@ fn decode_segments_into(
     reset_codepage: Codepage,
     mut active: Codepage,
     result: &mut String,
-    dst: &mut [u8; SCRATCH_BUF_LEN],
 ) -> (usize, Codepage) {
     let mut active_is_multibyte = active.is_multibyte();
     let mut seg_start = 0;
@@ -534,6 +583,11 @@ fn decode_segments_into(
         }
 
         let next_codepage = if next == b'8' {
+            if active == reset_codepage {
+                // `^8` is kept verbatim and does not change the active code page.
+                i += 2;
+                continue;
+            }
             Some(reset_codepage)
         } else {
             Codepage::try_from(char::from(next)).ok()
@@ -549,7 +603,7 @@ fn decode_segments_into(
             result.reserve(input.len());
         }
         if seg_start < i {
-            active.decode_into(&input[seg_start..i], result, dst);
+            active.decode_into(&input[seg_start..i], result);
         }
         if next == b'8' {
             // `^8` resets both code page and colour, so preserve it in the output.
@@ -568,7 +622,7 @@ fn decode_segments_into(
     }
 
     if seg_start < input.len() {
-        active.decode_into(&input[seg_start..], result, dst);
+        active.decode_into(&input[seg_start..], result);
     }
 
     (seg_start, active)
