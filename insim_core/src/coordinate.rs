@@ -1,7 +1,5 @@
 //! Coordinates / Positional information
 
-use bytes::Buf;
-
 use crate::{Decode, Encode};
 
 /// Position in LFS world space.
@@ -144,11 +142,10 @@ impl Decode for Coordinate {
     #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
         if !ctx.trace_enabled()
-            && let Some((bytes, _)) = ctx.buf.split_first_chunk::<12>()
+            && let Some((bytes, rest)) = ctx.buf.split_first_chunk::<12>()
         {
-            let coord = Self::from_wire_bytes(*bytes);
-            ctx.buf.advance(12);
-            return Ok(coord);
+            ctx.buf = rest;
+            return Ok(Self::from_wire_bytes(*bytes));
         }
 
         Ok(Self {

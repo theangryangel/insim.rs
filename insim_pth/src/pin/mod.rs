@@ -8,7 +8,7 @@ use std::{
     path::Path,
 };
 
-use bytes::{Bytes, BytesMut};
+use bytes::BytesMut;
 use insim_core::{Decode, DecodeContext, Encode, EncodeContext};
 
 #[derive(Debug, PartialEq)]
@@ -40,10 +40,9 @@ impl Pin {
                 let mut data = Vec::with_capacity(Self::DEFAULT_CAPACITY);
                 data.push(0);
                 let _ = reader.read_to_end(&mut data)?;
-                let mut buf = Bytes::from(data);
 
                 Ok(Self::LfsPin0(v0::LfsPin::decode(&mut DecodeContext::new(
-                    &mut buf,
+                    &data,
                 ))?))
             },
             _ => Err(super::Error::UnsupportedVersion {

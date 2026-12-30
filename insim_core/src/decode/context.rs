@@ -3,17 +3,21 @@ use bytes::Buf;
 use crate::hex::HexDisplay;
 
 /// DecodeContext
+// XXX: Intentionally a slice, not `Bytes`. Using `Bytes` forces codecs to `split_to().freeze()`
+// per packet, which promotes the incoming `BytesMut` to an Arc and adds atomic refcount traffic
+// on every frame - even though decoded packets own their fields anyway. Same split as prost /
+// bincode: `BytesMut` for framing and encoding, `&[u8]` for decoding.
 #[derive(Debug)]
 pub struct DecodeContext<'a> {
-    /// The underlying buffer being decoded
-    pub buf: &'a mut bytes::Bytes,
+    /// The underlying slice being decoded
+    pub buf: &'a [u8],
     trace_enabled: bool,
 }
 
 impl<'a> DecodeContext<'a> {
     /// New
     #[inline]
-    pub fn new(buf: &'a mut bytes::Bytes) -> Self {
+    pub fn new(buf: &'a [u8]) -> Self {
         Self {
             buf,
             trace_enabled: tracing::enabled!(tracing::Level::TRACE),
@@ -50,7 +54,7 @@ impl<'a> DecodeContext<'a> {
         let _entered = span.entered();
 
         // Snapshot the buffer state for the HexDump
-        let start_buf = self.buf.clone();
+        let start_buf = self.buf;
 
         // Execute the actual decode logic
         let result = f(self).map_err(|e| Self::wrap_err(e, name))?;
@@ -58,8 +62,8 @@ impl<'a> DecodeContext<'a> {
         // Log the consumed bytes
         let consumed = start_buf.len() - self.buf.len();
         if consumed > 0 {
-            let slice = start_buf.slice(..consumed);
-            let display_bytes = HexDisplay(&slice);
+            let slice = &start_buf[..consumed];
+            let display_bytes = HexDisplay(slice);
             if is_prim {
                 tracing::trace!(field = name, bytes = %display_bytes, "read");
             } else {

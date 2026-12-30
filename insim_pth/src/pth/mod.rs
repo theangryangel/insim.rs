@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-use bytes::{Bytes, BytesMut};
+use bytes::BytesMut;
 use insim_core::{Decode, DecodeContext, Encode, EncodeContext};
 
 use crate::node;
@@ -45,10 +45,9 @@ impl Pth {
                 let mut data = Vec::with_capacity(Self::DEFAULT_CAPACITY);
                 data.push(0);
                 let _ = reader.read_to_end(&mut data)?;
-                let mut buf = Bytes::from(data);
 
                 Ok(Self::LfsPth0(lfspth::v0::LfsPth::decode(
-                    &mut DecodeContext::new(&mut buf),
+                    &mut DecodeContext::new(&data),
                 )?))
             },
 
@@ -56,9 +55,8 @@ impl Pth {
                 let mut data = Vec::with_capacity(Self::DEFAULT_CAPACITY);
                 data.push(revision);
                 let _ = reader.read_to_end(&mut data)?;
-                let mut buf = Bytes::from(data);
                 Ok(Self::SrPath0(srpath::v0::SrPth::decode(
-                    &mut DecodeContext::new(&mut buf),
+                    &mut DecodeContext::new(&data),
                 )?))
             },
             _ => Err(super::Error::UnsupportedVersion {

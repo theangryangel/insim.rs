@@ -138,10 +138,12 @@ macro_rules! define_packet {
                     i => {
                         #[cfg(feature = "allow-unknown-packet")]
                         {
+                            let data = bytes::Bytes::copy_from_slice(ctx.buf);
+                            ctx.buf = &[];
                             Ok(Self::Unknown(
                                 Raw {
                                     discriminator: i,
-                                    data: ctx.buf.split_to(ctx.buf.len()),
+                                    data,
                                 }
                             ))
                         }
@@ -467,7 +469,6 @@ impl Packet {
 
 #[cfg(test)]
 mod test {
-    use bytes::Bytes;
     use insim_core::{Decode, DecodeContext};
 
     use super::Packet;
@@ -484,8 +485,7 @@ mod test {
     fn test_unknown_packet() {
         use super::Raw;
 
-        let mut buf = Bytes::from_static(&[255, 1]);
-        let mut ctx = DecodeContext::new(&mut buf);
+        let mut ctx = DecodeContext::new(&[255, 1]);
         let res = Packet::decode(&mut ctx)
             .expect("Expected to handle unknown packet with allow-unknown-packet feature enabled`");
         assert!(matches!(
@@ -500,8 +500,7 @@ mod test {
     #[cfg(not(feature = "allow-unknown-packet"))]
     #[test]
     fn test_unknown_packet() {
-        let mut buf = Bytes::from_static(&[255, 1]);
-        let mut ctx = DecodeContext::new(&mut buf);
+        let mut ctx = DecodeContext::new(&[255, 1]);
         let res = Packet::decode(&mut ctx);
         assert!(res.is_err());
     }

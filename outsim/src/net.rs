@@ -97,16 +97,25 @@ fn decode<T>(
     input: &mut BytesMut,
     f: impl FnOnce(&mut DecodeContext<'_>) -> Result<T, insim_core::DecodeError>,
 ) -> net::Result<T> {
-    let original = input.split().freeze();
-    let mut bytes = original.clone();
-    let packet = f(&mut DecodeContext::new(&mut bytes)).map_err(|error| net::Error::Decode {
-        offset: original.len() - bytes.len(),
-        input: original,
-        error,
-    })?;
-    if !bytes.is_empty() {
+    let n = input.len();
+    let mut ctx = DecodeContext::new(&input[..n]);
+    let packet = match f(&mut ctx) {
+        Ok(packet) => packet,
+        Err(error) => {
+            let offset = n - ctx.buf.len();
+            let original = input.split().freeze();
+            return Err(net::Error::Decode {
+                offset,
+                input: original,
+                error,
+            });
+        },
+    };
+    if !ctx.buf.is_empty() {
+        input.clear();
         return Err(net::Error::Frame("trailing OutSim bytes"));
     }
+    input.clear();
     Ok(packet)
 }
 /// An OutSim receiver with a statically selected packet format.
@@ -184,8 +193,7 @@ mod tests {
         // distance + four wheels + extra, including protocol padding.
         let mut bytes = vec![0; 280];
         bytes[..4].copy_from_slice(b"OSIM");
-        let mut bytes = bytes::Bytes::from(bytes);
-        OutsimPack2::decode_with_options(&mut DecodeContext::new(&mut bytes), &OutSimOpts::all())
+        OutsimPack2::decode_with_options(&mut DecodeContext::new(&bytes), &OutSimOpts::all())
             .unwrap()
     }
     fn encode_extended(packet: &OutsimPack2, opts: OutSimOpts) -> BytesMut {

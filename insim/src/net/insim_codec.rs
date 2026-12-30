@@ -30,25 +30,29 @@ impl Decoder for InsimCodec {
         if input.len() < n {
             return Ok(None);
         }
-        let original = input.split_to(n).freeze();
-        let mut bytes = original.clone();
-        bytes.advance(1);
-        let packet = match Packet::decode(&mut DecodeContext::new(&mut bytes)) {
+        let mut ctx = DecodeContext::new(&input[1..n]);
+        let packet = match Packet::decode(&mut ctx) {
             Ok(packet) => packet,
             Err(error) => {
+                let offset = n - ctx.buf.len();
+                let original = input.split_to(n).freeze();
                 return Err(Error::Decode {
-                    offset: original.len() - bytes.len(),
+                    offset,
                     input: original,
                     error,
                 });
             },
         };
-        if !bytes.is_empty() {
+        if !ctx.buf.is_empty() {
+            let remaining_len = ctx.buf.len();
+            let original = input.split_to(n).freeze();
+            let remaining = original.slice((n - remaining_len)..);
             return Err(Error::IncompleteDecode {
                 input: original,
-                remaining: bytes,
+                remaining,
             });
         }
+        input.advance(n);
         tracing::trace!(?packet, "decoded InSim frame");
         Ok(Some(packet))
     }

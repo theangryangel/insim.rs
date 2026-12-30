@@ -21,9 +21,23 @@ pub trait Decode: Sized {
 
     /// Convenience shortcut: decode from an existing [`Bytes`] buffer in place; no copy is made.
     /// For full control use [`decode`](Self::decode) with your own [`DecodeContext`] instead.
+    #[inline]
     fn decode_bytes(buf: &mut Bytes) -> Result<Self, DecodeError> {
+        let start_len = buf.len();
+        let mut ctx = DecodeContext::new(buf.as_ref());
+        let res = Self::decode(&mut ctx);
+        let consumed = start_len - ctx.buf.len();
+        buf.advance(consumed);
+        res
+    }
+
+    /// Convenience shortcut: decode from a byte slice, advancing it past the consumed bytes.
+    #[inline]
+    fn decode_slice(buf: &mut &[u8]) -> Result<Self, DecodeError> {
         let mut ctx = DecodeContext::new(buf);
-        Self::decode(&mut ctx)
+        let res = Self::decode(&mut ctx);
+        *buf = ctx.buf;
+        res
     }
 }
 
@@ -164,8 +178,6 @@ impl Decode for Ipv4Addr {
 
 #[cfg(test)]
 mod test {
-    use bytes::Bytes;
-
     use super::*;
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,8 +216,7 @@ mod test {
     #[test]
     fn test_nested_error_chain() {
         // Invalid status byte (99 doesn't match any variant)
-        let mut buf = Bytes::from_static(&[99]);
-        let mut ctx = DecodeContext::new(&mut buf);
+        let mut ctx = DecodeContext::new(&[99]);
         let result = Outer::decode(&mut ctx);
 
         let err_msg = result.unwrap_err().to_string();

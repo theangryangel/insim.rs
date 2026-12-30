@@ -298,10 +298,9 @@ mod test {
         let mut input = BytesMut::new();
         input.extend_from_slice(&RAW);
 
-        let mut buf = input.clone().freeze();
-
-        let outgauge = Outgauge::decode(&mut DecodeContext::new(&mut buf)).unwrap();
-        assert_eq!(buf.remaining(), 0);
+        let mut ctx = DecodeContext::new(&input);
+        let outgauge = Outgauge::decode(&mut ctx).unwrap();
+        assert_eq!(ctx.buf.remaining(), 0);
 
         let mut output = BytesMut::new();
         outgauge
@@ -330,10 +329,9 @@ mod test {
         input.extend_from_slice(&RAW);
         input.put_i32_le(10);
 
-        let mut buf = input.clone().freeze();
-
-        let outgauge = Outgauge::decode(&mut DecodeContext::new(&mut buf)).unwrap();
-        assert_eq!(buf.remaining(), 0);
+        let mut ctx = DecodeContext::new(&input);
+        let outgauge = Outgauge::decode(&mut ctx).unwrap();
+        assert_eq!(ctx.buf.remaining(), 0);
         assert!(matches!(outgauge.id, Some(OutgaugeId(10))));
 
         let mut output = BytesMut::new();

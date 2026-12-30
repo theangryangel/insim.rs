@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-use bytes::{Bytes, BytesMut};
+use bytes::BytesMut;
 
 pub mod error;
 
@@ -51,8 +51,7 @@ impl Lyt {
             (b"LFSLYT", 0) if revision <= 252 => {
                 let mut data = Vec::with_capacity(Self::DEFAULT_CAPACITY);
                 let _ = reader.read_to_end(&mut data)?;
-                let mut buf = Bytes::from(data);
-                let mut ctx = DecodeContext::new(&mut buf);
+                let mut ctx = DecodeContext::new(&data);
                 let numo = ctx.decode::<u16>("numo")?;
                 let laps = ctx.decode::<u8>("laps")?;
                 let mini_rev = ctx.decode::<u8>("mini_rev")?;

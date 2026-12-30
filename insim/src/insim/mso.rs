@@ -195,31 +195,34 @@ mod tests {
 
     #[test]
     fn unsplit_non_latin_message() {
-        let mut raw = bytes::Bytes::from_static(b"\0\x05\0\0\0\0\xff^8\xff\0");
-        let mso = Mso::decode(&mut DecodeContext::new(&mut raw)).unwrap();
+        let mso = Mso::decode(&mut DecodeContext::new(b"\0\x05\0\0\0\0\xff^8\xff\0")).unwrap();
         assert_eq!(mso.msg, "я^8я");
         assert_eq!(mso.msg_from_textstart(), "я^8я");
     }
 
     #[test]
     fn non_latin_mso_uses_low_nibble_and_reencodes_as_latin() {
-        let mut raw = bytes::Bytes::from_static(b"\0\xa1\x02\x04\x01\x04\xec : \xe8^L\xff^8\xec\0");
-        let mso = Mso::decode(&mut DecodeContext::new(&mut raw)).unwrap();
+        let mso = Mso::decode(&mut DecodeContext::new(
+            b"\0\xa1\x02\x04\x01\x04\xec : \xe8^L\xff^8\xec\0",
+        ))
+        .unwrap();
         assert_eq!(mso.msg, "ě : čÿ^8ě");
         assert_eq!(mso.textstart, 5);
         assert_eq!(mso.msg_from_textstart(), "čÿ^8ě");
         let mut encoded = BytesMut::new();
         mso.encode(&mut EncodeContext::new(&mut encoded)).unwrap();
         assert_eq!(encoded[1], 0);
-        let decoded = Mso::decode(&mut DecodeContext::new(&mut encoded.freeze())).unwrap();
+        let decoded = Mso::decode(&mut DecodeContext::new(&encoded)).unwrap();
         assert_eq!(decoded.msg, mso.msg);
         assert_eq!(decoded.textstart, mso.textstart);
     }
 
     #[test]
     fn codepage_switch_in_name_carries_into_body() {
-        let mut raw = bytes::Bytes::from_static(b"\0\0\x02\x04\x01\x06^E\xec : \xe8\0");
-        let mso = Mso::decode(&mut DecodeContext::new(&mut raw)).unwrap();
+        let mso = Mso::decode(&mut DecodeContext::new(
+            b"\0\0\x02\x04\x01\x06^E\xec : \xe8\0",
+        ))
+        .unwrap();
         assert_eq!(mso.msg, "ě : č");
         assert_eq!(mso.msg_from_textstart(), "č");
     }
@@ -233,15 +236,14 @@ mod tests {
         };
         let mut encoded = BytesMut::new();
         mso.encode(&mut EncodeContext::new(&mut encoded)).unwrap();
-        let decoded = Mso::decode(&mut DecodeContext::new(&mut encoded.freeze())).unwrap();
+        let decoded = Mso::decode(&mut DecodeContext::new(&encoded)).unwrap();
         assert_eq!(decoded.msg, mso.msg);
         assert_eq!(decoded.msg_from_textstart(), "ÿ");
     }
 
     #[test]
     fn unknown_codepage_falls_back_to_latin() {
-        let mut raw = bytes::Bytes::from_static(b"\0\x0f\0\0\0\0\xff\0");
-        let mso = Mso::decode(&mut DecodeContext::new(&mut raw)).unwrap();
+        let mso = Mso::decode(&mut DecodeContext::new(b"\0\x0f\0\0\0\0\xff\0")).unwrap();
         assert_eq!(mso.msg, "ÿ");
     }
 
@@ -281,10 +283,7 @@ mod tests {
         // packets that are too short somehow. For this reason we're not using
         // assert_from_to_bytes!
         //raw.put_bytes(0, 1);
-        let raw = raw.freeze();
-
-        let mut buf = raw.clone();
-        let res = Mso::decode(&mut DecodeContext::new(&mut buf)).unwrap();
+        let res = Mso::decode(&mut DecodeContext::new(&raw)).unwrap();
         assert_eq!(res.textstart, 0);
         assert_eq!(res.msg, "Downloaded Skin : XFG_PRO38");
     }
@@ -299,13 +298,11 @@ mod tests {
         raw.put_u8(0); // usertype
         raw.put_u8(0); // textstart
         raw.extend_from_slice(&[b'X'; MSO_MSG_MAX_LEN + 10]); // msg
-        let raw = raw.freeze();
 
         // when reading we want to handle too long entries, but ensure that when we convert to
         // bytes it's appropriately truncated
 
-        let mut bytes = raw.clone();
-        let res = Mso::decode(&mut DecodeContext::new(&mut bytes)).unwrap();
+        let res = Mso::decode(&mut DecodeContext::new(&raw)).unwrap();
         assert_eq!(res.textstart, 0);
         assert_eq!(res.msg.len(), MSO_MSG_MAX_LEN + 10);
 

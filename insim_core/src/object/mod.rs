@@ -39,7 +39,6 @@ pub mod object_coordinate;
 #[cfg(test)]
 mod tests;
 
-use bytes::Buf;
 pub use object_coordinate::ObjectCoordinate;
 
 use crate::{
@@ -171,11 +170,10 @@ macro_rules! define_object_info {
         impl Decode for ObjectInfo {
             fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
                 let raw = if !ctx.trace_enabled()
-                    && let Some((bytes, _)) = ctx.buf.split_first_chunk::<8>()
+                    && let Some((bytes, rest)) = ctx.buf.split_first_chunk::<8>()
                 {
-                    let raw = Raw::from_wire_bytes(*bytes);
-                    ctx.buf.advance(8);
-                    raw
+                    ctx.buf = rest;
+                    Raw::from_wire_bytes(*bytes)
                 } else {
                     let x = ctx.decode::<i16>("x")?;
                     let y = ctx.decode::<i16>("y")?;

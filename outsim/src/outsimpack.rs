@@ -166,10 +166,9 @@ mod test {
         let mut input = BytesMut::new();
         input.extend_from_slice(&RAW);
 
-        let mut buf = input.clone().freeze();
-
-        let outsim = OutsimPack::decode(&mut DecodeContext::new(&mut buf)).unwrap();
-        assert_eq!(buf.remaining(), 0);
+        let mut ctx = DecodeContext::new(&input);
+        let outsim = OutsimPack::decode(&mut ctx).unwrap();
+        assert_eq!(ctx.buf.remaining(), 0);
 
         let mut output = BytesMut::new();
         outsim.encode(&mut EncodeContext::new(&mut output)).unwrap();
@@ -187,10 +186,9 @@ mod test {
         input.extend_from_slice(&RAW);
         input.put_i32_le(10);
 
-        let mut buf = input.clone().freeze();
-
-        let outsim = OutsimPack::decode(&mut DecodeContext::new(&mut buf)).unwrap();
-        assert_eq!(buf.remaining(), 0);
+        let mut ctx = DecodeContext::new(&input);
+        let outsim = OutsimPack::decode(&mut ctx).unwrap();
+        assert_eq!(ctx.buf.remaining(), 0);
         assert!(matches!(outsim.id, Some(OutsimId(10))));
 
         let mut output = BytesMut::new();
