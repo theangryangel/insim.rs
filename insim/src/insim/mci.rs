@@ -1,5 +1,4 @@
 use bitflags::bitflags;
-use bytes::Buf;
 use insim_core::{
     Decode, DecodeContext, Encode, EncodeContext, angvel::AngVelI16, coordinate::Coordinate,
     heading::HeadingU16, speed::SpeedU16,
@@ -162,11 +161,10 @@ impl Decode for CompCar {
     #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
         if !ctx.trace_enabled()
-            && let Some((bytes, _)) = ctx.buf.split_first_chunk::<28>()
+            && let Some((bytes, rest)) = ctx.buf.split_first_chunk::<28>()
         {
-            let car = Self::from_wire_bytes(*bytes);
-            ctx.buf.advance(28);
-            return Ok(car);
+            ctx.buf = rest;
+            return Ok(Self::from_wire_bytes(*bytes));
         }
 
         let node = ctx.decode::<u16>("node")?;

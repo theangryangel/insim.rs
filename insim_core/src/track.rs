@@ -346,13 +346,10 @@ impl Decode for Track {
 
     #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        if bytes::Buf::remaining(ctx.buf) < Self::WIRE_LEN {
+        let Some((&raw, rest)) = ctx.buf.split_first_chunk::<{ Self::WIRE_LEN }>() else {
             return Err(crate::DecodeErrorKind::UnexpectedEof.into());
-        }
-        let raw: [u8; Self::WIRE_LEN] = ctx.buf[..Self::WIRE_LEN]
-            .try_into()
-            .expect("slice length matches WIRE_LEN");
-        bytes::Buf::advance(ctx.buf, Self::WIRE_LEN);
+        };
+        ctx.buf = rest;
 
         let mut upper = raw;
         upper.make_ascii_uppercase();
@@ -440,7 +437,7 @@ mod tests {
 
     #[test]
     fn test_all_tracks_uppercase_and_roundtrip() {
-        use bytes::{Bytes, BytesMut};
+        use bytes::BytesMut;
 
         for &track in Track::ALL {
             let code = track.code();
@@ -458,8 +455,7 @@ mod tests {
                 .unwrap();
             assert_eq!(encode_buf.len(), Track::WIRE_LEN);
 
-            let mut decode_buf = Bytes::from(encode_buf);
-            let decoded = Track::decode(&mut crate::DecodeContext::new(&mut decode_buf)).unwrap();
+            let decoded = Track::decode(&mut crate::DecodeContext::new(&encode_buf)).unwrap();
             assert_eq!(decoded, track);
         }
     }

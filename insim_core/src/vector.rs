@@ -1,7 +1,5 @@
 //! General purpose Vector
 
-use bytes::Buf;
-
 use crate::{Decode, Encode};
 
 /// 3D vector used for motion and forces.
@@ -46,11 +44,10 @@ impl Decode for Vector {
     #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
         if !ctx.trace_enabled()
-            && let Some((bytes, _)) = ctx.buf.split_first_chunk::<12>()
+            && let Some((bytes, rest)) = ctx.buf.split_first_chunk::<12>()
         {
-            let vec = Self::from_wire_bytes(*bytes);
-            ctx.buf.advance(12);
-            return Ok(vec);
+            ctx.buf = rest;
+            return Ok(Self::from_wire_bytes(*bytes));
         }
 
         Ok(Self(

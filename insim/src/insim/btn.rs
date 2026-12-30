@@ -369,7 +369,7 @@ impl Decode for Btn {
             ctx.buf.advance(split + 1);
 
             let text = insim_core::string::codepages::to_lossy_string(
-                insim_core::string::strip_trailing_nul(ctx.buf.as_ref()),
+                insim_core::string::strip_trailing_nul(ctx.buf),
             )
             .into_owned();
 

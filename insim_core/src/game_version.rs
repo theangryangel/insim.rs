@@ -171,20 +171,18 @@ impl FromStr for GameVersion {
 
 impl Decode for GameVersion {
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        if bytes::Buf::remaining(ctx.buf) < 8 {
+        let Some((raw, rest)) = ctx.buf.split_first_chunk::<8>() else {
             return Err(crate::DecodeErrorKind::UnexpectedEof.into());
-        }
-        let raw = &ctx.buf[..8];
-        let result = match std::str::from_utf8(raw) {
+        };
+        ctx.buf = rest;
+        match std::str::from_utf8(raw) {
             Ok(s) => GameVersion::from_str(s.trim_end_matches('\0'))
                 .map_err(|e| crate::DecodeErrorKind::from(e).into()),
             Err(_) => Err(crate::DecodeErrorKind::GameVersionParseError(
                 GameVersionParseError::NotUtf8String(bytes::Bytes::copy_from_slice(raw)),
             )
             .into()),
-        };
-        bytes::Buf::advance(ctx.buf, 8);
-        result
+        }
     }
 }
 
@@ -317,7 +315,7 @@ mod tests {
 
         assert_eq!(buf.len(), 8);
 
-        let from = GameVersion::decode(&mut DecodeContext::new(&mut buf.freeze())).unwrap();
+        let from = GameVersion::decode(&mut DecodeContext::new(&buf)).unwrap();
 
         assert_eq!(ver, from);
     }

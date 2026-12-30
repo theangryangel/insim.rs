@@ -1,4 +1,3 @@
-use bytes::Buf;
 use insim_core::{Decode, DecodeContext, Encode, EncodeContext};
 
 use crate::identifiers::{PlayerId, RequestId};
@@ -43,11 +42,10 @@ impl Decode for NodeLapInfo {
     #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
         if !ctx.trace_enabled()
-            && let Some((bytes, _)) = ctx.buf.split_first_chunk::<6>()
+            && let Some((bytes, rest)) = ctx.buf.split_first_chunk::<6>()
         {
-            let info = Self::from_wire_bytes(*bytes);
-            ctx.buf.advance(6);
-            return Ok(info);
+            ctx.buf = rest;
+            return Ok(Self::from_wire_bytes(*bytes));
         }
 
         Ok(Self {

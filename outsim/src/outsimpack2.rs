@@ -308,8 +308,7 @@ mod test {
         let opts = OutSimOpts::HEADER;
 
         let orig = input.freeze();
-        let mut buf = orig.clone();
-        let mut ctx = DecodeContext::new(&mut buf);
+        let mut ctx = DecodeContext::new(&orig);
 
         let parsed = OutsimPack2::decode_with_options(&mut ctx, &opts).unwrap();
         assert!(parsed.header.is_some());
@@ -330,8 +329,7 @@ mod test {
         let opts = OutSimOpts::ID;
 
         let orig = input.freeze();
-        let mut buf = orig.clone();
-        let mut ctx = DecodeContext::new(&mut buf);
+        let mut ctx = DecodeContext::new(&orig);
 
         let parsed = OutsimPack2::decode_with_options(&mut ctx, &opts).unwrap();
         assert!(parsed.header.is_none());
@@ -635,15 +633,14 @@ mod test {
 
         let buf = input.freeze();
 
-        let mut buf_to_parse = buf.clone();
-        let mut ctx = DecodeContext::new(&mut buf_to_parse);
+        let mut ctx = DecodeContext::new(&buf);
 
         let parsed = OutsimPack2::decode_with_options(&mut ctx, &opts).unwrap();
 
         assert!(
-            !buf_to_parse.has_remaining(),
+            !ctx.buf.has_remaining(),
             "Should have no remaining bytes: found {}",
-            buf_to_parse.remaining()
+            ctx.buf.remaining()
         );
 
         assert!(parsed.header.is_some());

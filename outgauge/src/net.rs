@@ -19,18 +19,25 @@ impl Decoder for OutGaugeCodec {
         if !self.accepts(input) {
             return Err(net::Error::Frame("invalid OutGauge datagram length"));
         }
-        let original = input.split().freeze();
-        let mut bytes = original.clone();
-        let packet = Outgauge::decode(&mut DecodeContext::new(&mut bytes)).map_err(|error| {
-            net::Error::Decode {
-                offset: original.len() - bytes.len(),
-                input: original,
-                error,
-            }
-        })?;
-        if !bytes.is_empty() {
+        let n = input.len();
+        let mut ctx = DecodeContext::new(&input[..n]);
+        let packet = match Outgauge::decode(&mut ctx) {
+            Ok(packet) => packet,
+            Err(error) => {
+                let offset = n - ctx.buf.len();
+                let original = input.split().freeze();
+                return Err(net::Error::Decode {
+                    offset,
+                    input: original,
+                    error,
+                });
+            },
+        };
+        if !ctx.buf.is_empty() {
+            input.clear();
             return Err(net::Error::Frame("trailing OutGauge bytes"));
         }
+        input.clear();
         Ok(Some(packet))
     }
 }

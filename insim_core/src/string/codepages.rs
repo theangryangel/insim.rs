@@ -663,12 +663,12 @@ mod tests {
             .encode_codepage_with_codepage("msg", "ě^8č", 12, Some(4), true, Codepage::European)
             .unwrap();
         assert_eq!(buf.as_ref(), b"\xec^8\xe8\0\0\0\0");
-        let mut buf = buf.freeze();
-        let decoded = crate::DecodeContext::new(&mut buf)
+        let mut ctx = crate::DecodeContext::new(&buf);
+        let decoded = ctx
             .decode_codepage_with_codepage("msg", 12, Codepage::European)
             .unwrap();
         assert_eq!(decoded, "ě^8č");
-        assert!(buf.is_empty());
+        assert!(ctx.buf.is_empty());
     }
 
     #[test]

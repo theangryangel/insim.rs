@@ -118,8 +118,8 @@ fn main() {
 
     // Skip the framing size byte (byte 0) - it isn't part of the Packet encoding.
     // Packet::decode expects: [type_byte, reqi, ...payload...]
-    let mut buf = Bytes::copy_from_slice(&raw[1..]);
-    let mut ctx = DecodeContext::new(&mut buf);
+    let buf = Bytes::copy_from_slice(&raw[1..]);
+    let mut ctx = DecodeContext::new(&buf);
 
     match insim::Packet::decode(&mut ctx) {
         Ok(packet) => {

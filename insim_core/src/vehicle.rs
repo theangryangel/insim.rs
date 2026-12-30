@@ -108,13 +108,10 @@ macro_rules! define_vehicles {
 
             #[inline]
             fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-                if ::bytes::Buf::remaining(ctx.buf) < Self::WIRE_LEN {
+                let Some((&raw, rest)) = ctx.buf.split_first_chunk::<{ Self::WIRE_LEN }>() else {
                     return Err(crate::DecodeErrorKind::UnexpectedEof.into());
-                }
-                let raw: [u8; Self::WIRE_LEN] = ctx.buf[..Self::WIRE_LEN]
-                    .try_into()
-                    .expect("slice length matches WIRE_LEN");
-                ::bytes::Buf::advance(ctx.buf, Self::WIRE_LEN);
+                };
+                ctx.buf = rest;
 
                 let key = Self::wire_key(raw);
                 if key == 0 {
@@ -245,7 +242,7 @@ impl<'de> serde::Deserialize<'de> for Vehicle {
 
 #[cfg(test)]
 mod tests {
-    use bytes::{Bytes, BytesMut};
+    use bytes::BytesMut;
 
     use super::*;
     use crate::{Decode, DecodeContext, Encode, EncodeContext};
@@ -259,9 +256,8 @@ mod tests {
         assert_eq!(Vehicle::from_str("Xrt").unwrap(), Vehicle::Xrt);
 
         let raw = b"XRT\0";
-        let mut decode_buf = Bytes::copy_from_slice(raw);
-        let decoded = Vehicle::decode(&mut DecodeContext::new(&mut decode_buf))
-            .expect("Expected to decode XRT");
+        let decoded =
+            Vehicle::decode(&mut DecodeContext::new(raw)).expect("Expected to decode XRT");
         assert_eq!(decoded, Vehicle::Xrt);
 
         let mut encode_buf = BytesMut::new();
@@ -279,8 +275,7 @@ mod tests {
         assert_eq!(v, Vehicle::Mod(mod_id));
 
         let raw = 7_504_921_u32.to_le_bytes();
-        let mut decode_buf = Bytes::copy_from_slice(&raw);
-        let decoded = Vehicle::decode(&mut DecodeContext::new(&mut decode_buf))
+        let decoded = Vehicle::decode(&mut DecodeContext::new(&raw))
             .expect("Expected to decode Fraud Wheeler E2 RX Manual");
         assert_eq!(decoded, Vehicle::Mod(mod_id));
 
@@ -298,8 +293,7 @@ mod tests {
         assert_eq!(v, Vehicle::Mod(mod_id));
 
         let raw = 4_301_472_u32.to_le_bytes();
-        let mut decode_buf = Bytes::copy_from_slice(&raw);
-        let decoded = Vehicle::decode(&mut DecodeContext::new(&mut decode_buf))
+        let decoded = Vehicle::decode(&mut DecodeContext::new(&raw))
             .expect("Expected to decode Piran Firefly 200");
         assert_eq!(decoded, Vehicle::Mod(mod_id));
 
@@ -316,9 +310,8 @@ mod tests {
         assert_eq!(v, Vehicle::Unknown);
 
         let raw = b"\0\0\0\0";
-        let mut decode_buf = Bytes::copy_from_slice(raw);
-        let decoded = Vehicle::decode(&mut DecodeContext::new(&mut decode_buf))
-            .expect("Expected to decode Unknown");
+        let decoded =
+            Vehicle::decode(&mut DecodeContext::new(raw)).expect("Expected to decode Unknown");
         assert_eq!(decoded, Vehicle::Unknown);
 
         let mut encode_buf = BytesMut::new();
