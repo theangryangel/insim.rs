@@ -80,21 +80,55 @@ macro_rules! define_tracks {
 
             /// Fixed wire length of a track code in InSim packets.
             const WIRE_LEN: usize = 6;
+
+            const fn wire_bytes(code: &str) -> [u8; Self::WIRE_LEN] {
+                let b = code.as_bytes();
+                assert!(b.len() <= Self::WIRE_LEN, "track code must be at most 6 bytes");
+                let mut out = [0u8; Self::WIRE_LEN];
+                let mut i = 0;
+                while i < b.len() {
+                    out[i] = b[i];
+                    i += 1;
+                }
+                out
+            }
+
+            const fn wire_key(bytes: [u8; Self::WIRE_LEN]) -> u64 {
+                u64::from_le_bytes([
+                    bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], 0, 0,
+                ])
+            }
+
+            #[inline]
+            fn from_wire_key(key: u64) -> Option<Self> {
+                #[allow(non_upper_case_globals)]
+                {
+                    $(const $variant: u64 = Track::wire_key(Track::wire_bytes($code));)*
+                    match key {
+                        $($variant => Some(Self::$variant),)*
+                        _ => None,
+                    }
+                }
+            }
+
+            #[inline]
+            fn to_wire_bytes(self) -> [u8; Self::WIRE_LEN] {
+                match self {
+                    $(Self::$variant => const { Self::wire_bytes($code) },)*
+                }
+            }
         }
 
         impl FromStr for Track {
             type Err = TrackUnknownError;
             fn from_str(s: &str) -> Result<Self, Self::Err> {
                 let bytes = s.as_bytes();
-                if bytes.len() <= Self::WIRE_LEN {
-                    let mut upper = [0u8; Self::WIRE_LEN];
-                    upper[..bytes.len()].copy_from_slice(bytes);
-                    upper[..bytes.len()].make_ascii_uppercase();
-                    if let Ok(upper_str) = std::str::from_utf8(&upper[..bytes.len()]) {
-                        match upper_str {
-                            $($code => return Ok(Self::$variant),)*
-                            _ => {}
-                        }
+                if bytes.len() <= Self::WIRE_LEN && !bytes.contains(&0) {
+                    let mut raw = [0u8; Self::WIRE_LEN];
+                    raw[..bytes.len()].copy_from_slice(bytes);
+                    raw[..bytes.len()].make_ascii_uppercase();
+                    if let Some(track) = Self::from_wire_key(Self::wire_key(raw)) {
+                        return Ok(track);
                     }
                 }
                 Err(TrackUnknownError(s.to_string()))
@@ -308,39 +342,35 @@ define_tracks!(
 );
 
 impl Decode for Track {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
         if bytes::Buf::remaining(ctx.buf) < Self::WIRE_LEN {
             return Err(crate::DecodeErrorKind::UnexpectedEof.into());
         }
-        let raw = &ctx.buf[..Self::WIRE_LEN];
-        let s = std::str::from_utf8(raw).unwrap_or("").trim_matches('\0');
-        let result = s.parse().map_err(|_| {
+        let raw: [u8; Self::WIRE_LEN] = ctx.buf[..Self::WIRE_LEN]
+            .try_into()
+            .expect("slice length matches WIRE_LEN");
+        bytes::Buf::advance(ctx.buf, Self::WIRE_LEN);
+
+        let mut upper = raw;
+        upper.make_ascii_uppercase();
+        Self::from_wire_key(Self::wire_key(upper)).ok_or_else(|| {
             crate::DecodeErrorKind::BadMagic {
                 found: Box::new(raw.to_vec()),
             }
             .into()
-        });
-        bytes::Buf::advance(ctx.buf, Self::WIRE_LEN);
-        result
+        })
     }
 }
 
 impl Encode for Track {
-    fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
-        let s = self.code();
-        let bytes = s.as_bytes();
+    const PRIMITIVE: bool = true;
 
-        if bytes.len() > Self::WIRE_LEN {
-            return Err(crate::EncodeErrorKind::OutOfRange {
-                min: Self::WIRE_LEN,
-                max: Self::WIRE_LEN,
-                found: bytes.len(),
-            }
-            .into());
-        }
-        ctx.buf.extend_from_slice(bytes);
-        ctx.buf
-            .resize(ctx.buf.len() + (Self::WIRE_LEN - bytes.len()), 0);
+    #[inline]
+    fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
+        ctx.buf.extend_from_slice(&self.to_wire_bytes());
         Ok(())
     }
 }

@@ -59,6 +59,37 @@ macro_rules! define_vehicles {
             /// Length of a hex-encoded mod vehicle identifier.
             const MOD_HEX_LEN: usize = 6;
 
+            const fn wire_bytes(code: &str) -> [u8; Self::WIRE_LEN] {
+                let b = code.as_bytes();
+                assert!(b.len() == Self::BUILTIN_CODE_LEN, "builtin vehicle code must be 3 bytes");
+                [b[0], b[1], b[2], 0]
+            }
+
+            const fn wire_key(bytes: [u8; Self::WIRE_LEN]) -> u32 {
+                u32::from_le_bytes(bytes)
+            }
+
+            #[inline]
+            fn from_wire_key(key: u32) -> Option<Self> {
+                #[allow(non_upper_case_globals)]
+                {
+                    $(const $variant: u32 = Vehicle::wire_key(Vehicle::wire_bytes($code));)*
+                    match key {
+                        $($variant => Some(Self::$variant),)*
+                        _ => None,
+                    }
+                }
+            }
+
+            #[inline]
+            fn to_wire_bytes(self) -> [u8; Self::WIRE_LEN] {
+                match self {
+                    $(Self::$variant => const { Self::wire_bytes($code) },)*
+                    Self::Mod(vehmod) => vehmod.to_le_bytes(),
+                    Self::Unknown => [0; Self::WIRE_LEN],
+                }
+            }
+
             /// The shortcode for this vehicle.
             fn code(&self) -> Cow<'static, str> {
                 match self {
@@ -73,6 +104,9 @@ macro_rules! define_vehicles {
         }
 
         impl Decode for Vehicle {
+            const PRIMITIVE: bool = true;
+
+            #[inline]
             fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
                 if ::bytes::Buf::remaining(ctx.buf) < Self::WIRE_LEN {
                     return Err(crate::DecodeErrorKind::UnexpectedEof.into());
@@ -81,38 +115,38 @@ macro_rules! define_vehicles {
                     .try_into()
                     .expect("slice length matches WIRE_LEN");
                 ::bytes::Buf::advance(ctx.buf, Self::WIRE_LEN);
-                // conventionally builtins are 3 ascii characters with a \0.
-                // so we can take our string input and use this.
-                let is_builtin = raw[..Self::BUILTIN_CODE_LEN]
-                    .iter()
-                    .all(|c| c.is_ascii_alphanumeric())
-                    && raw[Self::BUILTIN_CODE_LEN] == 0;
 
-                match (&raw[..], is_builtin) {
-                    (b"\0\0\0\0", _) => Ok(Vehicle::Unknown),
-                    $((value, true) if &value[..Self::BUILTIN_CODE_LEN] == $code.as_bytes() => {
-                        Ok(Vehicle::$variant)
-                    },)*
-                    (_, true) => Err(crate::DecodeErrorKind::BadMagic {
+                let key = Self::wire_key(raw);
+                if key == 0 {
+                    return Ok(Self::Unknown);
+                }
+                if let Some(vehicle) = Self::from_wire_key(key) {
+                    return Ok(vehicle);
+                }
+
+                // Conventionally builtins are 3 ASCII alphanumeric characters followed by \0.
+                // Any other non-builtin 4-byte value is a mod ID.
+                if raw[Self::BUILTIN_CODE_LEN] == 0
+                    && raw[..Self::BUILTIN_CODE_LEN]
+                        .iter()
+                        .all(u8::is_ascii_alphanumeric)
+                {
+                    Err(crate::DecodeErrorKind::BadMagic {
                         found: Box::new(raw),
                     }
-                    .into()),
-                    (_, false) => Ok(Vehicle::Mod(u32::from_le_bytes(raw))),
+                    .into())
+                } else {
+                    Ok(Self::Mod(key))
                 }
             }
         }
 
         impl Encode for Vehicle {
-            fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
-                match self {
-                    $(Vehicle::$variant => {
-                        ctx.buf.extend_from_slice($code.as_bytes());
-                        ::bytes::BufMut::put_u8(ctx.buf, 0);
-                    },)*
-                    Vehicle::Mod(vehmod) => ctx.encode("vehmod", vehmod)?,
-                    Vehicle::Unknown => ::bytes::BufMut::put_bytes(ctx.buf, 0, Self::WIRE_LEN),
-                };
+            const PRIMITIVE: bool = true;
 
+            #[inline]
+            fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
+                ctx.buf.extend_from_slice(&self.to_wire_bytes());
                 Ok(())
             }
         }
@@ -136,14 +170,11 @@ macro_rules! define_vehicles {
             fn from_str(s: &str) -> Result<Self, Self::Err> {
                 let bytes = s.as_bytes();
                 if bytes.len() == Self::BUILTIN_CODE_LEN {
-                    let mut upper = [0u8; Self::BUILTIN_CODE_LEN];
-                    upper.copy_from_slice(bytes);
-                    upper.make_ascii_uppercase();
-                    if let Ok(upper_str) = std::str::from_utf8(&upper) {
-                        match upper_str {
-                            $($code => return Ok(Self::$variant),)*
-                            _ => {}
-                        }
+                    let mut raw = [0u8; Self::WIRE_LEN];
+                    raw[..Self::BUILTIN_CODE_LEN].copy_from_slice(bytes);
+                    raw[..Self::BUILTIN_CODE_LEN].make_ascii_uppercase();
+                    if let Some(vehicle) = Self::from_wire_key(Self::wire_key(raw)) {
+                        return Ok(vehicle);
                     }
                 } else if bytes.len() == Self::MOD_HEX_LEN
                     && let Ok(i) = u32::from_str_radix(s, 16)
