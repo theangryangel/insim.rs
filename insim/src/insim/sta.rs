@@ -162,7 +162,7 @@ pub struct Sta {
 
 impl Sta {
     /// Is server status healthy?
-    pub fn is_server_status_ok(&self) -> bool {
+    pub const fn is_server_status_ok(&self) -> bool {
         self.serverstatus == 1
     }
 }

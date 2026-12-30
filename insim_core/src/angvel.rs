@@ -54,7 +54,7 @@ impl AngVelI16 {
     }
 
     /// Angular velocity in degrees per second.
-    pub fn to_degrees_per_sec(self) -> f32 {
+    pub const fn to_degrees_per_sec(self) -> f32 {
         self.0 as f32 / Self::UNITS_PER_TURN_PER_SEC * 360.0
     }
 
@@ -64,7 +64,7 @@ impl AngVelI16 {
     }
 
     /// Angular velocity in radians per second.
-    pub fn to_radians_per_sec(self) -> f32 {
+    pub const fn to_radians_per_sec(self) -> f32 {
         self.to_degrees_per_sec().to_radians()
     }
 

@@ -57,28 +57,28 @@ impl SpeedF32 {
 
     /// Construct from kilometres per hour.
     #[doc(alias = "from_kilometers_per_hour")]
-    pub fn from_kilometres_per_hour(value: f32) -> Self {
+    pub const fn from_kilometres_per_hour(value: f32) -> Self {
         Self(value * MPS_PER_KMH)
     }
 
     /// Speed in kilometres per hour.
     #[doc(alias = "to_kilometers_per_hour")]
-    pub fn to_kilometres_per_hour(self) -> f32 {
+    pub const fn to_kilometres_per_hour(self) -> f32 {
         self.0 * 3.6
     }
 
     /// Construct from miles per hour.
-    pub fn from_miles_per_hour(value: f32) -> Self {
+    pub const fn from_miles_per_hour(value: f32) -> Self {
         Self(value * MPS_PER_MPH)
     }
 
     /// Speed in miles per hour.
-    pub fn to_miles_per_hour(self) -> f32 {
+    pub const fn to_miles_per_hour(self) -> f32 {
         self.0 * 2.23694
     }
 
     /// Whether this is exactly zero.
-    pub fn is_zero(self) -> bool {
+    pub const fn is_zero(self) -> bool {
         self.0 == 0.0
     }
 }
@@ -146,7 +146,7 @@ impl SpeedU16 {
 
     /// Speed in metres per second.
     #[doc(alias = "to_meters_per_sec")]
-    pub fn to_metres_per_sec(self) -> f32 {
+    pub const fn to_metres_per_sec(self) -> f32 {
         self.0 as f32 / Self::UNITS_PER_MPS
     }
 
@@ -158,7 +158,7 @@ impl SpeedU16 {
 
     /// Speed in kilometres per hour.
     #[doc(alias = "to_kilometers_per_hour")]
-    pub fn to_kilometres_per_hour(self) -> f32 {
+    pub const fn to_kilometres_per_hour(self) -> f32 {
         self.to_metres_per_sec() * 3.6
     }
 
@@ -168,7 +168,7 @@ impl SpeedU16 {
     }
 
     /// Speed in miles per hour.
-    pub fn to_miles_per_hour(self) -> f32 {
+    pub const fn to_miles_per_hour(self) -> f32 {
         self.to_metres_per_sec() * 2.23694
     }
 
@@ -237,7 +237,7 @@ impl SpeedU8 {
 
     /// Speed in metres per second.
     #[doc(alias = "to_meters_per_sec")]
-    pub fn to_metres_per_sec(self) -> f32 {
+    pub const fn to_metres_per_sec(self) -> f32 {
         self.0 as f32
     }
 
@@ -249,7 +249,7 @@ impl SpeedU8 {
 
     /// Speed in kilometres per hour.
     #[doc(alias = "to_kilometers_per_hour")]
-    pub fn to_kilometres_per_hour(self) -> f32 {
+    pub const fn to_kilometres_per_hour(self) -> f32 {
         self.to_metres_per_sec() * 3.6
     }
 
@@ -259,7 +259,7 @@ impl SpeedU8 {
     }
 
     /// Speed in miles per hour.
-    pub fn to_miles_per_hour(self) -> f32 {
+    pub const fn to_miles_per_hour(self) -> f32 {
         self.to_metres_per_sec() * 2.23694
     }
 
@@ -334,7 +334,7 @@ impl ClosingSpeed {
 
     /// Closing speed in metres per second.
     #[doc(alias = "to_meters_per_sec")]
-    pub fn to_metres_per_sec(self) -> f32 {
+    pub const fn to_metres_per_sec(self) -> f32 {
         self.0 as f32 / Self::UNITS_PER_MPS
     }
 
@@ -346,7 +346,7 @@ impl ClosingSpeed {
 
     /// Closing speed in kilometres per hour.
     #[doc(alias = "to_kilometers_per_hour")]
-    pub fn to_kilometres_per_hour(self) -> f32 {
+    pub const fn to_kilometres_per_hour(self) -> f32 {
         self.to_metres_per_sec() * 3.6
     }
 
@@ -356,7 +356,7 @@ impl ClosingSpeed {
     }
 
     /// Closing speed in miles per hour.
-    pub fn to_miles_per_hour(self) -> f32 {
+    pub const fn to_miles_per_hour(self) -> f32 {
         self.to_metres_per_sec() * 2.23694
     }
 

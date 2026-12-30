@@ -13,7 +13,7 @@ pub struct Vector(pub f32, pub f32, pub f32);
 impl Vector {
     #[cfg(feature = "glam")]
     /// Convert to glam Vec3
-    pub fn to_vec3(self) -> glam::Vec3 {
+    pub const fn to_vec3(self) -> glam::Vec3 {
         glam::Vec3::new(self.0, self.1, self.2)
     }
 

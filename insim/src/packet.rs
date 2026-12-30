@@ -113,7 +113,7 @@ macro_rules! define_packet {
 
         impl Packet {
             /// The request identifier, or `None` for telemetry and unknown packets.
-            pub fn request_id(&self) -> Option<crate::identifiers::RequestId> {
+            pub const fn request_id(&self) -> Option<crate::identifiers::RequestId> {
                 match self {
                     $(
                         Self::$variant(inner) => Some(inner.reqi),

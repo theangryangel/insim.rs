@@ -31,48 +31,50 @@ macro_rules! define_tracks {
 
         impl Track {
             /// What license is required to access this map
-            pub fn license(&self) -> License {
+            pub const fn license(&self) -> License {
                 match self {
                     $(Self::$variant => License::$license),*
                 }
             }
 
             /// Driving distance in miles
-            pub fn distance_mile(&self) -> Option<f32> {
+            pub const fn distance_mile(&self) -> Option<f32> {
                 match self {
                     $(Self::$variant => $dist),*
                 }
             }
 
             /// Driving distance in kilometers
-            pub fn distance_km(&self) -> Option<f32> {
-                self.distance_mile().map(|distance| distance * 1.60934)
+            pub const fn distance_km(&self) -> Option<f32> {
+                match self.distance_mile() {
+                    Some(distance) => Some(distance * 1.60934),
+                    None => None,
+                }
             }
 
             /// Complete name of the track
-            pub fn complete_name(&self) -> &'static str {
+            pub const fn complete_name(&self) -> &'static str {
                 match self {
                     $(Self::$variant => $name),*
                 }
             }
 
             /// Track short code
-            pub fn code(&self) -> &'static str {
+            pub const fn code(&self) -> &'static str {
                 match self {
                     $(Self::$variant => $code),*
                 }
             }
 
             /// Is this a reversed track?
-            pub fn is_reverse(&self) -> bool {
-                let s = self.code();
-                s.ends_with('R') || s.ends_with('Y')
+            pub const fn is_reverse(&self) -> bool {
+                matches!(self.code().as_bytes().last(), Some(b'R' | b'Y'))
             }
 
             /// Is this an open world track?
-            pub fn is_open(&self) -> bool {
-                let s = self.code();
-                s.ends_with('X') || s.ends_with('Y') || matches!(self, Self::So7)
+            pub const fn is_open(&self) -> bool {
+                matches!(self.code().as_bytes().last(), Some(b'X' | b'Y'))
+                    || matches!(self, Self::So7)
             }
 
             /// All track variants in declaration order.

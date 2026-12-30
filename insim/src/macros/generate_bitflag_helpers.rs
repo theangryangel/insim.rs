@@ -7,7 +7,7 @@ macro_rules! generate_bitflag_helpers {
                     #[doc="Convenience method to check if "]
                     #[doc=stringify!($flag)]
                     #[doc=" flag is set."]
-                    $vis fn $method(&self) -> bool {
+                    $vis const fn $method(&self) -> bool {
                         self.contains(Self::$flag)
                     }
             )*

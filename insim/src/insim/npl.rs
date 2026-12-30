@@ -197,14 +197,14 @@ impl RiFlags {
     const SAI_SHIFTS: u8 = 4;
 
     /// Views the relevant bits as an SaiType
-    pub fn as_sai_type(self) -> SaiType {
+    pub const fn as_sai_type(self) -> SaiType {
         let val = (self.bits() & Self::SAI_MASK.bits()) >> Self::SAI_SHIFTS;
         match val {
             0 => SaiType::Move,
             1 => SaiType::Float,
             2 => SaiType::Ground,
             3 => SaiType::Angle,
-            _ => unreachable!("Masking guarantees a value between 0 and 3"),
+            _ => panic!("Masking guarantees a value between 0 and 3"),
         }
     }
 }
