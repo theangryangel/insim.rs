@@ -688,6 +688,7 @@ version = "4.1.0"
 dependencies = [
  "bitflags",
  "bytes",
+ "criterion",
  "digest",
  "from_variants",
  "indexmap",

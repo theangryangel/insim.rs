@@ -60,4 +60,9 @@ tokio = { workspace = true, features = ["rt", "time", "net", "macros", "sync", "
 tracing = { workspace = true }
 
 [dev-dependencies]
+criterion = { workspace = true, features = ["html_reports"] }
 sha2 = { workspace = true }
+
+[[bench]]
+name = "packets"
+harness = false
