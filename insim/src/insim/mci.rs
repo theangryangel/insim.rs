@@ -1,4 +1,5 @@
 use bitflags::bitflags;
+use bytes::Buf;
 use insim_core::{
     Decode, DecodeContext, Encode, EncodeContext, angvel::AngVelI16, coordinate::Coordinate,
     heading::HeadingU16, speed::SpeedU16,
@@ -93,11 +94,81 @@ impl CompCar {
     pub fn is_last(&self) -> bool {
         self.info.is_last()
     }
+
+    const fn from_wire_bytes(bytes: [u8; 28]) -> Self {
+        Self {
+            node: u16::from_le_bytes([bytes[0], bytes[1]]),
+            lap: u16::from_le_bytes([bytes[2], bytes[3]]),
+            plid: PlayerId(bytes[4]),
+            position: bytes[5],
+            info: CompCarInfo::from_bits_truncate(bytes[6]),
+            // bytes[7] is sp3 padding
+            xyz: Coordinate {
+                x: i32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]),
+                y: i32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]),
+                z: i32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]),
+            },
+            speed: SpeedU16::from_raw(u16::from_le_bytes([bytes[20], bytes[21]])),
+            direction: HeadingU16::from_raw(u16::from_le_bytes([bytes[22], bytes[23]])),
+            heading: HeadingU16::from_raw(u16::from_le_bytes([bytes[24], bytes[25]])),
+            angvel: AngVelI16::from_raw(i16::from_le_bytes([bytes[26], bytes[27]])),
+        }
+    }
+
+    const fn to_wire_bytes(&self) -> [u8; 28] {
+        let [n0, n1] = self.node.to_le_bytes();
+        let [l0, l1] = self.lap.to_le_bytes();
+        let [x0, x1, x2, x3] = self.xyz.x.to_le_bytes();
+        let [y0, y1, y2, y3] = self.xyz.y.to_le_bytes();
+        let [z0, z1, z2, z3] = self.xyz.z.to_le_bytes();
+        let [s0, s1] = self.speed.to_raw().to_le_bytes();
+        let [d0, d1] = self.direction.to_raw().to_le_bytes();
+        let [h0, h1] = self.heading.to_raw().to_le_bytes();
+        let [a0, a1] = self.angvel.to_raw().to_le_bytes();
+        [
+            n0,
+            n1,
+            l0,
+            l1,
+            self.plid.0,
+            self.position,
+            self.info.bits(),
+            0,
+            x0,
+            x1,
+            x2,
+            x3,
+            y0,
+            y1,
+            y2,
+            y3,
+            z0,
+            z1,
+            z2,
+            z3,
+            s0,
+            s1,
+            d0,
+            d1,
+            h0,
+            h1,
+            a0,
+            a1,
+        ]
+    }
 }
 
 impl Decode for CompCar {
     #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
+        if !ctx.trace_enabled()
+            && let Some((bytes, _)) = ctx.buf.split_first_chunk::<28>()
+        {
+            let car = Self::from_wire_bytes(*bytes);
+            ctx.buf.advance(28);
+            return Ok(car);
+        }
+
         let node = ctx.decode::<u16>("node")?;
         let lap = ctx.decode::<u16>("lap")?;
         let plid = ctx.decode::<PlayerId>("plid")?;
@@ -131,6 +202,11 @@ impl Decode for CompCar {
 impl Encode for CompCar {
     #[inline]
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), insim_core::EncodeError> {
+        if !ctx.trace_enabled() {
+            ctx.buf.extend_from_slice(&self.to_wire_bytes());
+            return Ok(());
+        }
+
         ctx.encode("node", &self.node)?;
         ctx.encode("lap", &self.lap)?;
         ctx.encode("plid", &self.plid)?;
@@ -200,6 +276,7 @@ impl Encode for Mci {
             .context("Mci::numc too many infos"));
         }
         ctx.encode("numc", &(numc as u8))?;
+        ctx.buf.reserve(numc * 28);
         for i in self.info.iter() {
             ctx.encode("info", i)?;
         }
