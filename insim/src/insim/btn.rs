@@ -183,6 +183,9 @@ impl BtnStyle {
 }
 
 impl Encode for BtnStyle {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), insim_core::EncodeError> {
         let colour = match self.colour {
             BtnStyleColour::NotEditable => 0,
@@ -196,13 +199,16 @@ impl Encode for BtnStyle {
         };
         let flags = self.flags.bits();
 
-        ctx.encode("value", &(colour | flags))
+        (colour | flags).encode(ctx)
     }
 }
 
 impl Decode for BtnStyle {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
-        let val = ctx.decode::<u8>("value")?;
+        let val = u8::decode(ctx)?;
 
         // Lower 3 bits (0x07) select the colour; upper bits are flags.
         let colour = match val & 0x07 {

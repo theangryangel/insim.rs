@@ -26,6 +26,7 @@ impl From<Vector> for glam::Vec3 {
 }
 
 impl Decode for Vector {
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
         Ok(Self(
             ctx.decode::<f32>("0")?,
@@ -36,6 +37,7 @@ impl Decode for Vector {
 }
 
 impl Encode for Vector {
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
         ctx.encode("0", &self.0)?;
         ctx.encode("1", &self.1)?;

@@ -7,8 +7,7 @@ macro_rules! impl_bitflags_from_to_bytes {
             fn decode(
                 ctx: &mut ::insim_core::DecodeContext,
             ) -> Result<Self, insim_core::DecodeError> {
-                ctx.decode::<$inner_type>("bits")
-                    .map(Self::from_bits_truncate)
+                <$inner_type as ::insim_core::Decode>::decode(ctx).map(Self::from_bits_truncate)
             }
         }
 
@@ -21,7 +20,7 @@ macro_rules! impl_bitflags_from_to_bytes {
                 ctx: &mut ::insim_core::EncodeContext,
             ) -> Result<(), insim_core::EncodeError> {
                 let bits = <$type as ::bitflags::Flags>::bits(self);
-                ctx.encode("bits", &bits)
+                <$inner_type as ::insim_core::Encode>::encode(&bits, ctx)
             }
         }
     };

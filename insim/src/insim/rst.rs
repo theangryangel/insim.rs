@@ -91,14 +91,20 @@ impl LapTimingInfo {
 }
 
 impl Decode for LapTimingInfo {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
-        Ok(LapTimingInfo::from_u8(ctx.decode::<u8>("value")?))
+        Ok(LapTimingInfo::from_u8(u8::decode(ctx)?))
     }
 }
 
 impl Encode for LapTimingInfo {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), insim_core::EncodeError> {
-        ctx.encode("value", &self.to_u8())
+        self.to_u8().encode(ctx)
     }
 }
 

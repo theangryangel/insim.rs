@@ -124,6 +124,7 @@ impl Coordinate {
 }
 
 impl Decode for Coordinate {
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
         Ok(Self {
             x: ctx.decode::<i32>("x")?,
@@ -134,6 +135,7 @@ impl Decode for Coordinate {
 }
 
 impl Encode for Coordinate {
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
         ctx.encode("x", &self.x)?;
         ctx.encode("y", &self.y)?;

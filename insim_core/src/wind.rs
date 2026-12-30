@@ -19,8 +19,11 @@ pub enum Wind {
 }
 
 impl Decode for Wind {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        match ctx.decode::<u8>("val")? {
+        match u8::decode(ctx)? {
             0 => Ok(Wind::None),
             1 => Ok(Self::Weak),
             2 => Ok(Self::Strong),
@@ -33,7 +36,10 @@ impl Decode for Wind {
 }
 
 impl Encode for Wind {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
-        ctx.encode("val", &(*self as u8))
+        (*self as u8).encode(ctx)
     }
 }

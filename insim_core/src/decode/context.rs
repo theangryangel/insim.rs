@@ -102,6 +102,7 @@ impl<'a> DecodeContext<'a> {
     }
 
     /// Read a primitive integer and convert it to a [std::time::Duration] in milliseconds.
+    #[inline]
     pub fn decode_duration<T>(
         &mut self,
         name: &'static str,

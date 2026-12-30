@@ -369,7 +369,6 @@ impl Packet {
     /// ballpark buffer.
     /// It must not be trusted. An incorrect implementation of size_hint() should not lead to memory safety violations.
     pub fn size_hint(&self) -> usize {
-        // TODO: For some of these packets we can be more intelligent.
         match self {
             Packet::Isi(_) => 44,
             Packet::Ver(_) => 20,
@@ -380,10 +379,10 @@ impl Packet {
             Packet::Scc(_) => 8,
             Packet::Cpp(_) => 32,
             Packet::Ism(_) => 40,
-            Packet::Mso(_) => 12,
-            Packet::Iii(_) => 12,
+            Packet::Mso(m) => 8 + (m.msg.len() + 1).next_multiple_of(4).min(128),
+            Packet::Iii(i) => 8 + (i.msg.len() + 1).next_multiple_of(4).min(64),
             Packet::Mst(_) => 68,
-            Packet::Mtc(_) => 12,
+            Packet::Mtc(m) => 8 + (m.text.len() + 1).next_multiple_of(4).min(128),
             Packet::Mod(_) => 20,
             Packet::Vtn(_) => 8,
             Packet::Rst(_) => 28,
@@ -413,7 +412,13 @@ impl Packet {
             Packet::Msl(_) => 132,
             Packet::Bfn(_) => 8,
             Packet::Axi(_) => 40,
-            Packet::Btn(_) => 16,
+            Packet::Btn(b) => {
+                let text_len = match &b.caption {
+                    Some(caption) => (2 + caption.len() + b.text.len()).next_multiple_of(4),
+                    None => b.text.len().next_multiple_of(4),
+                };
+                12 + text_len.min(240)
+            },
             Packet::Btc(_) => 8,
             Packet::Btt(_) => 104,
             Packet::Rip(_) => 80,
@@ -437,7 +442,7 @@ impl Packet {
                 };
                 8 + (numo * 8)
             },
-            Packet::Acr(_) => 12,
+            Packet::Acr(a) => 8 + (a.text.len() + 1).next_multiple_of(4).min(64),
             Packet::Hcp(_) => 68,
             Packet::Nci(_) => 16,
             Packet::Jrr(_) => 16,
@@ -452,6 +457,9 @@ impl Packet {
             Packet::Ipb(i) => 8 + (i.len() * 4),
             Packet::Aic(i) => 4 + (i.inputs.len() * 4),
             Packet::Aii(_) => 96,
+            Packet::Set(_) => 136,
+            #[cfg(feature = "allow-unknown-packet")]
+            Packet::Unknown(raw) => 2 + raw.data.len(),
             _ => 4, // a sensible default for everything else
         }
     }

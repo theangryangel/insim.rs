@@ -90,14 +90,20 @@ impl fmt::Display for SpeedF32 {
 }
 
 impl Decode for SpeedF32 {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        Ok(Self(ctx.decode::<f32>("speed")?))
+        Ok(Self(f32::decode(ctx)?))
     }
 }
 
 impl Encode for SpeedF32 {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
-        ctx.encode("speed", &self.0)
+        self.0.encode(ctx)
     }
 }
 
@@ -179,14 +185,20 @@ impl fmt::Display for SpeedU16 {
 }
 
 impl Decode for SpeedU16 {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        Ok(Self(ctx.decode::<u16>("speed")?))
+        Ok(Self(u16::decode(ctx)?))
     }
 }
 
 impl Encode for SpeedU16 {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
-        ctx.encode("speed", &self.0)
+        self.0.encode(ctx)
     }
 }
 
@@ -264,14 +276,20 @@ impl fmt::Display for SpeedU8 {
 }
 
 impl Decode for SpeedU8 {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        Ok(Self(ctx.decode::<u8>("speed")?))
+        Ok(Self(u8::decode(ctx)?))
     }
 }
 
 impl Encode for SpeedU8 {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
-        ctx.encode("speed", &self.0)
+        self.0.encode(ctx)
     }
 }
 
@@ -355,15 +373,21 @@ impl fmt::Display for ClosingSpeed {
 }
 
 impl Decode for ClosingSpeed {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        Ok(Self::from_raw(ctx.decode::<u16>("spclose")?))
+        Ok(Self::from_raw(u16::decode(ctx)?))
     }
 }
 
 impl Encode for ClosingSpeed {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
         // Defensive: the stored value is already masked, but never write reserved bits.
-        ctx.encode("spclose", &(self.0 & CLOSING_SPEED_MASK))
+        (self.0 & CLOSING_SPEED_MASK).encode(ctx)
     }
 }
 

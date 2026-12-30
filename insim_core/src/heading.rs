@@ -128,14 +128,20 @@ macro_rules! define_heading {
         }
 
         impl crate::Decode for $name {
+            const PRIMITIVE: bool = true;
+
+            #[inline]
             fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-                Ok(Self(ctx.decode::<$inner>("heading")?))
+                Ok(Self(<$inner as crate::Decode>::decode(ctx)?))
             }
         }
 
         impl crate::Encode for $name {
+            const PRIMITIVE: bool = true;
+
+            #[inline]
             fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
-                ctx.encode("heading", &self.0)
+                <$inner as crate::Encode>::encode(&self.0, ctx)
             }
         }
     };
