@@ -96,6 +96,7 @@ impl CompCar {
 }
 
 impl Decode for CompCar {
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
         let node = ctx.decode::<u16>("node")?;
         let lap = ctx.decode::<u16>("lap")?;
@@ -128,6 +129,7 @@ impl Decode for CompCar {
 }
 
 impl Encode for CompCar {
+    #[inline]
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), insim_core::EncodeError> {
         ctx.encode("node", &self.node)?;
         ctx.encode("lap", &self.lap)?;

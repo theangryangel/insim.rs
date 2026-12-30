@@ -70,13 +70,15 @@ impl Receiver {
 
         Ok(quote! {
             impl ::insim_core::Encode for #name {
+                const PRIMITIVE: bool = true;
+
                 /// Write
+                #[inline]
                 fn encode(&self, ctx: &mut ::insim_core::EncodeContext) -> Result<(), ::insim_core::EncodeError> {
                     let val: #repr_ty = match self {
                         #(#to_variants)*
                     };
-                    ctx.encode("discriminant", &val)?;
-                    Ok(())
+                    <#repr_ty as ::insim_core::Encode>::encode(&val, ctx)
                 }
             }
         })
@@ -96,9 +98,16 @@ impl Receiver {
             to_bytes_fields.push(f.encode(name)?);
         }
 
+        let inline_attr = if to_bytes_fields.len() <= 8 {
+            quote! { #[inline] }
+        } else {
+            quote! {}
+        };
+
         Ok(quote! {
             impl ::insim_core::Encode for #name {
                 /// Write
+                #inline_attr
                 fn encode(&self, ctx: &mut ::insim_core::EncodeContext) -> Result<(), ::insim_core::EncodeError> {
                     #(#to_bytes_fields)*
                     Ok(())
@@ -140,9 +149,12 @@ impl Receiver {
 
         Ok(quote! {
             impl ::insim_core::Decode for #name {
+                const PRIMITIVE: bool = true;
+
                 /// Read
+                #[inline]
                 fn decode(ctx: &mut ::insim_core::DecodeContext) -> Result<Self, ::insim_core::DecodeError> {
-                    let val: Self = match ctx.decode::<#repr_ty>("discriminant")? {
+                    let val: Self = match <#repr_ty as ::insim_core::Decode>::decode(ctx)? {
                         #(#from_variants)*
                         found => return Err(::insim_core::DecodeErrorKind::NoVariantMatch { found: found as u64 }.into())
                     };
@@ -181,9 +193,16 @@ impl Receiver {
             });
         }
 
+        let inline_attr = if from_bytes_fields.len() <= 8 {
+            quote! { #[inline] }
+        } else {
+            quote! {}
+        };
+
         Ok(quote! {
             impl ::insim_core::Decode for #name {
                 /// Read
+                #inline_attr
                 fn decode(ctx: &mut ::insim_core::DecodeContext) -> Result<Self, ::insim_core::DecodeError> {
                     #(#from_bytes_fields)*
                     Ok(Self {

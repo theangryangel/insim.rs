@@ -14,8 +14,11 @@ pub enum Gear {
 }
 
 impl crate::Decode for Gear {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        let discrim = ctx.decode::<u8>("discrim")?;
+        let discrim = <u8 as crate::Decode>::decode(ctx)?;
         match discrim {
             0 => Ok(Self::Reverse),
             1 => Ok(Self::Neutral),
@@ -25,6 +28,9 @@ impl crate::Decode for Gear {
 }
 
 impl crate::Encode for Gear {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
         let val: u8 = match self {
             Self::Reverse => 0,
@@ -32,6 +38,6 @@ impl crate::Encode for Gear {
             Self::Gear(g) => g.saturating_add(1),
         };
 
-        ctx.encode("val", &val)
+        <u8 as crate::Encode>::encode(&val, ctx)
     }
 }

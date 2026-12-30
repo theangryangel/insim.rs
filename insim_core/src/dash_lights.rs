@@ -63,13 +63,19 @@ impl<'de> serde::Deserialize<'de> for DashLights {
 }
 
 impl crate::Encode for DashLights {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
-        ctx.encode("bits", &self.bits())
+        <u32 as crate::Encode>::encode(&self.bits(), ctx)
     }
 }
 
 impl crate::Decode for DashLights {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        ctx.decode::<u32>("bits").map(Self::from_bits_truncate)
+        <u32 as crate::Decode>::decode(ctx).map(Self::from_bits_truncate)
     }
 }

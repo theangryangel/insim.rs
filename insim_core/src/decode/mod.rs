@@ -134,6 +134,7 @@ impl<T, const N: usize> Decode for [T; N]
 where
     T: Decode,
 {
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
         // TODO: waiting for `std::array::try_from_fn` to stablise.
         // For now we'll use ArrayVec to reduce the allocation count that the previous
@@ -153,6 +154,9 @@ where
 }
 
 impl Decode for Ipv4Addr {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
         Ok(Ipv4Addr::from(u32::decode(ctx)?))
     }

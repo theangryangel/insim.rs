@@ -134,6 +134,7 @@ impl<T, const N: usize> Encode for [T; N]
 where
     T: Encode,
 {
+    #[inline]
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), EncodeError> {
         for i in self.iter() {
             i.encode(ctx)?;
@@ -144,6 +145,9 @@ where
 }
 
 impl Encode for Ipv4Addr {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), EncodeError> {
         let repr = u32::from(*self);
         repr.encode(ctx)

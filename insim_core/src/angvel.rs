@@ -98,14 +98,20 @@ impl fmt::Display for AngVelI16 {
 }
 
 impl Decode for AngVelI16 {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        Ok(Self(ctx.decode::<i16>("angvel")?))
+        Ok(Self(i16::decode(ctx)?))
     }
 }
 
 impl Encode for AngVelI16 {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
-        ctx.encode("angvel", &self.0)
+        self.0.encode(ctx)
     }
 }
 

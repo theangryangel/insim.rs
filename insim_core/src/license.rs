@@ -33,8 +33,11 @@ impl std::fmt::Display for License {
 }
 
 impl Decode for License {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn decode(ctx: &mut crate::DecodeContext) -> Result<Self, crate::DecodeError> {
-        match ctx.decode::<u8>("val")? {
+        match u8::decode(ctx)? {
             0 => Ok(Self::Demo),
             1 => Ok(Self::S1),
             2 => Ok(Self::S2),
@@ -46,9 +49,13 @@ impl Decode for License {
         }
     }
 }
+
 impl Encode for License {
+    const PRIMITIVE: bool = true;
+
+    #[inline]
     fn encode(&self, ctx: &mut crate::EncodeContext) -> Result<(), crate::EncodeError> {
-        ctx.encode("val", &(*self as u8))
+        (*self as u8).encode(ctx)
     }
 }
 
