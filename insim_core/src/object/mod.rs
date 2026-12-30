@@ -39,6 +39,7 @@ pub mod object_coordinate;
 #[cfg(test)]
 mod tests;
 
+use bytes::Buf;
 pub use object_coordinate::ObjectCoordinate;
 
 use crate::{
@@ -98,6 +99,39 @@ impl Raw {
     pub fn raw_mapping(&self) -> u8 {
         (self.flags >> 3) & 0x0f
     }
+
+    const fn from_wire_bytes(bytes: [u8; 8]) -> Self {
+        Self {
+            xyz: ObjectCoordinate {
+                x: i16::from_le_bytes([bytes[0], bytes[1]]),
+                y: i16::from_le_bytes([bytes[2], bytes[3]]),
+                z: bytes[4],
+            },
+            flags: bytes[5],
+            index: bytes[6],
+            heading: bytes[7],
+        }
+    }
+
+    const fn to_wire_bytes(self) -> [u8; 8] {
+        let [x0, x1] = self.xyz.x.to_le_bytes();
+        let [y0, y1] = self.xyz.y.to_le_bytes();
+        [
+            x0,
+            x1,
+            y0,
+            y1,
+            self.xyz.z,
+            self.flags,
+            self.index,
+            self.heading,
+        ]
+    }
+}
+
+#[cold]
+fn wrap_variant_err(err: DecodeError, variant: &'static str) -> DecodeError {
+    err.nested().context(variant)
 }
 
 impl ObjectInfoInner for Raw {
@@ -136,25 +170,32 @@ macro_rules! define_object_info {
 
         impl Decode for ObjectInfo {
             fn decode(ctx: &mut DecodeContext) -> Result<Self, DecodeError> {
-                let x = ctx.decode::<i16>("x")?;
-                let y = ctx.decode::<i16>("y")?;
-                let z = ctx.decode::<u8>("z")?;
-                let flags = ctx.decode::<u8>("flags")?;
-                let index = ctx.decode::<u8>("index")?;
-                let heading = ctx.decode::<u8>("heading")?;
+                let raw = if !ctx.trace_enabled()
+                    && let Some((bytes, _)) = ctx.buf.split_first_chunk::<8>()
+                {
+                    let raw = Raw::from_wire_bytes(*bytes);
+                    ctx.buf.advance(8);
+                    raw
+                } else {
+                    let x = ctx.decode::<i16>("x")?;
+                    let y = ctx.decode::<i16>("y")?;
+                    let z = ctx.decode::<u8>("z")?;
+                    let flags = ctx.decode::<u8>("flags")?;
+                    let index = ctx.decode::<u8>("index")?;
+                    let heading = ctx.decode::<u8>("heading")?;
 
-                let raw = Raw {
-                    index,
-                    xyz: ObjectCoordinate { x, y, z },
-                    flags,
-                    heading,
+                    Raw {
+                        index,
+                        xyz: ObjectCoordinate { x, y, z },
+                        flags,
+                        heading,
+                    }
                 };
 
                 match raw.index {
                     $(
                         $index => Ok(ObjectInfo::$variant(<$ty>::new(raw).map_err(|e| {
-                            e.nested()
-                                .context(concat!("ObjectInfo::", stringify!($variant)))
+                            wrap_variant_err(e, concat!("ObjectInfo::", stringify!($variant)))
                         })?)),
                     )+
                     _ => Ok(ObjectInfo::Unknown(raw)),
@@ -164,24 +205,39 @@ macro_rules! define_object_info {
 
         impl Encode for ObjectInfo {
             fn encode(&self, ctx: &mut EncodeContext) -> Result<(), EncodeError> {
-                let index: u8 = self.index();
+                let raw = self.to_raw();
 
-                let xyz = self.position();
-                let flags = self.flags();
-                let heading = self.heading_objectinfo_wire();
+                if !ctx.trace_enabled() {
+                    ctx.buf.extend_from_slice(&raw.to_wire_bytes());
+                    return Ok(());
+                }
 
-                ctx.encode("x", &xyz.x)?;
-                ctx.encode("y", &xyz.y)?;
-                ctx.encode("z", &xyz.z)?;
-                ctx.encode("flags", &flags)?;
-                ctx.encode("index", &index)?;
-                ctx.encode("heading", &heading)?;
+                ctx.encode("x", &raw.xyz.x)?;
+                ctx.encode("y", &raw.xyz.y)?;
+                ctx.encode("z", &raw.xyz.z)?;
+                ctx.encode("flags", &raw.flags)?;
+                ctx.encode("index", &raw.index)?;
+                ctx.encode("heading", &raw.heading)?;
 
                 Ok(())
             }
         }
 
         impl ObjectInfo {
+            fn to_raw(&self) -> Raw {
+                match self {
+                    $(
+                        ObjectInfo::$variant(i) => Raw {
+                            index: $index,
+                            xyz: i.xyz,
+                            flags: i.flags(),
+                            heading: i.heading_objectinfo_wire(),
+                        },
+                    )+
+                    ObjectInfo::Unknown(raw) => *raw,
+                }
+            }
+
             /// XYZ object position in raw scale
             pub fn position(&self) -> &ObjectCoordinate {
                 match self {
@@ -199,15 +255,6 @@ macro_rules! define_object_info {
                         ObjectInfo::$variant(i) => &mut i.xyz,
                     )+
                     ObjectInfo::Unknown(i) => &mut i.xyz,
-                }
-            }
-
-            fn flags(&self) -> u8 {
-                match self {
-                    $(
-                        ObjectInfo::$variant(i) => i.flags(),
-                    )+
-                    ObjectInfo::Unknown(i) => i.flags(),
                 }
             }
 
@@ -248,15 +295,6 @@ macro_rules! define_object_info {
                         ObjectInfo::$variant(i) => i.floating_mut(),
                     )+
                     ObjectInfo::Unknown(i) => i.floating_mut(),
-                }
-            }
-
-            fn heading_objectinfo_wire(&self) -> u8 {
-                match self {
-                    $(
-                        ObjectInfo::$variant(i) => i.heading_objectinfo_wire(),
-                    )+
-                    ObjectInfo::Unknown(i) => i.heading_objectinfo_wire(),
                 }
             }
 

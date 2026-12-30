@@ -20,6 +20,12 @@ impl<'a> EncodeContext<'a> {
         }
     }
 
+    /// Returns whether `TRACE`-level tracing was enabled when this context was created.
+    #[inline]
+    pub fn trace_enabled(&self) -> bool {
+        self.trace_enabled
+    }
+
     #[cold]
     fn wrap_err(err: super::EncodeError, name: &'static str) -> super::EncodeError {
         err.nested().context(name)
