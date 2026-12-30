@@ -20,6 +20,12 @@ impl<'a> DecodeContext<'a> {
         }
     }
 
+    /// Returns whether `TRACE`-level tracing was enabled when this context was created.
+    #[inline]
+    pub fn trace_enabled(&self) -> bool {
+        self.trace_enabled
+    }
+
     #[cold]
     fn wrap_err(err: super::DecodeError, name: &'static str) -> super::DecodeError {
         err.nested().context(name)
