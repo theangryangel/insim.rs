@@ -429,7 +429,7 @@ impl Encode for Btn {
             return Err(insim_core::EncodeErrorKind::OutOfRange {
                 min: 1,
                 max: 200,
-                found: self.t as usize,
+                found: self.h as usize,
             }
             .context("Btn::h"));
         }
@@ -770,6 +770,26 @@ mod tests {
                 min: 1,
                 max: 200,
                 found: 0
+            }
+        ));
+
+        let btn_bad_h = Btn {
+            t: 10,
+            w: 20,
+            h: 250,
+            ..Default::default()
+        };
+        let mut buf = BytesMut::new();
+        let err = btn_bad_h
+            .encode(&mut EncodeContext::new(&mut buf))
+            .unwrap_err();
+        assert_eq!(err.context_str(), Some("Btn::h"));
+        assert!(matches!(
+            err.kind(),
+            insim_core::encode::EncodeErrorKind::OutOfRange {
+                min: 1,
+                max: 200,
+                found: 250
             }
         ));
     }

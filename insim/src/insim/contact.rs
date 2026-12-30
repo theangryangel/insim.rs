@@ -235,6 +235,7 @@ impl Encode for Con {
         ctx.encode("reqi", &self.reqi)?;
         ctx.pad("sp0", 1)?;
         ctx.encode("spclose", &self.spclose)?;
+        ctx.pad("spw", 2)?;
         ctx.encode_duration::<u32>("time", self.time)?;
         ctx.encode("a", &self.a)?;
         ctx.encode("b", &self.b)?;
@@ -245,6 +246,36 @@ impl Encode for Con {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_con() {
+        assert_from_to_bytes!(
+            Con,
+            [
+                1,   // reqi
+                0,   // sp0
+                23,  // spclose (1)
+                0,   // spclose (2)
+                0,   // spw (1)
+                0,   // spw (2)
+                106, // time (1)
+                19,  // time (2)
+                0,   // time (3)
+                0,   // time (4)
+                // Car A (16 bytes)
+                1, 0, 0, 12, 247, 188, 0b11110000, 10, 0, 1, 2, 3, 1, 0, 2, 0,
+                // Car B (16 bytes)
+                2, 0, 0, 0, 0, 0, 0, 20, 4, 5, 0, 0, 3, 0, 4, 0,
+            ],
+            |con: Con| {
+                assert_eq!(con.reqi, RequestId(1));
+                assert_eq!(con.spclose.to_raw(), 23);
+                assert_eq!(con.time, Duration::from_millis(4970));
+                assert_eq!(con.a.plid, PlayerId(1));
+                assert_eq!(con.b.plid, PlayerId(2));
+            }
+        );
+    }
 
     #[test]
     fn test_coninfo() {
