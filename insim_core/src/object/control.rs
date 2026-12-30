@@ -5,7 +5,7 @@ use crate::{
     object::{ObjectCoordinate, ObjectInfoInner, Raw},
 };
 
-#[derive(Debug, Clone, Default, PartialEq, PartialOrd)]
+#[derive(Debug, Clone, Default, PartialEq, PartialOrd, Eq, Hash, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Control object
 pub struct Control {
@@ -86,7 +86,7 @@ impl ObjectInfoInner for Control {
 }
 
 /// Control Kind
-#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Copy, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Kind of Control Object
 pub enum ControlKind {

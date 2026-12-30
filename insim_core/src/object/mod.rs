@@ -69,7 +69,7 @@ trait ObjectInfoInner {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Raw layout object wire fields.
 pub struct Raw {
@@ -154,7 +154,7 @@ macro_rules! define_object_info {
             $index:literal => $variant:ident($ty:path),
         )+
     ) => {
-        #[derive(Debug, Clone)]
+        #[derive(Debug, Clone, PartialEq, Eq, Hash)]
         #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
         #[non_exhaustive]
         /// Layout Object

@@ -5,7 +5,7 @@ use std::{
 };
 
 /// Deal with ToSocketAddrs
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Addr {
     /// SocketAddr
     SocketAddr(SocketAddr),

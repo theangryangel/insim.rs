@@ -1,7 +1,9 @@
 use crate::identifiers::{ConnectionId, RequestId};
 
 /// Enum for the action field of [Vtn].
-#[derive(Default, Debug, Clone, Eq, PartialEq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Default, Debug, Clone, Eq, PartialEq, insim_core::Decode, insim_core::Encode, Copy, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -66,7 +68,7 @@ impl From<&VtnAction> for u32 {
     }
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Vote Notification
 pub struct Vtn {

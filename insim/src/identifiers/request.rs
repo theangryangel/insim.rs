@@ -1,4 +1,7 @@
-use std::{fmt, ops::Deref};
+use std::{
+    fmt,
+    ops::{Deref, DerefMut},
+};
 
 use bytes::{Buf, BufMut};
 use insim_core::{Decode, DecodeContext, Encode, EncodeContext};
@@ -45,9 +48,21 @@ impl Deref for RequestId {
     }
 }
 
+impl DerefMut for RequestId {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
 impl From<u8> for RequestId {
     fn from(value: u8) -> Self {
         Self(value)
+    }
+}
+
+impl From<RequestId> for u8 {
+    fn from(value: RequestId) -> Self {
+        value.0
     }
 }
 

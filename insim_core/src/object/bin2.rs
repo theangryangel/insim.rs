@@ -5,7 +5,7 @@ use crate::{
     object::{ObjectCoordinate, ObjectInfoInner, Raw},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 #[allow(missing_docs)]
@@ -35,7 +35,7 @@ impl From<u8> for Bin2Colour {
 }
 
 /// Bin2
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Bin2 {
     /// Position

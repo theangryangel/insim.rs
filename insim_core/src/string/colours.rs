@@ -104,27 +104,37 @@ impl ColourMarker {
 /// Trait to help build coloured strings. API is heavily inspired by colored-rs/colored.
 pub trait Colour {
     /// Make this black
+    #[must_use]
     fn black(self) -> String;
     /// Make this red
+    #[must_use]
     fn red(self) -> String;
     /// Make this light green
+    #[must_use]
     fn light_green(self) -> String;
     /// Make this yellow
+    #[must_use]
     fn yellow(self) -> String;
     /// Make this blue
+    #[must_use]
     fn blue(self) -> String;
     /// Make this purple
+    #[must_use]
     fn purple(self) -> String;
     /// Make this light blue
+    #[must_use]
     fn light_blue(self) -> String;
     /// Make this white
+    #[must_use]
     fn white(self) -> String;
     /// Make this dark green (default colour)
+    #[must_use]
     fn dark_green(self) -> String;
 
     /// Strip colours from a string.
     ///
     /// If you also need to unescape, strip colours first while marker intent is still preserved.
+    #[must_use]
     fn strip_colours(&self) -> Cow<'_, str>;
 
     /// Split an escaped LFS string into colour spans/chunks.
@@ -253,6 +263,7 @@ pub fn spans(input: &str) -> impl Iterator<Item = (ColourCode, &str)> + '_ {
 /// If you also need to unescape, call this before unescaping so escaped markers (`^^`) are still
 /// distinguishable from real colour markers.
 /// Prefer the [`Colour::strip_colours`] trait function
+#[must_use]
 pub fn strip(input: &'_ str) -> Cow<'_, str> {
     if !input.contains(CONTROL_CHAR) {
         return Cow::Borrowed(input);

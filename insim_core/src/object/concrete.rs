@@ -7,7 +7,7 @@ use crate::{
 };
 
 /// Represents Width and Length (2m, 4m, 8m, 16m)
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[allow(missing_docs)]
@@ -37,7 +37,7 @@ impl TryFrom<u8> for ConcreteWidthLength {
     }
 }
 /// Represents Size X/Y (0.25x to 1.0x)
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[allow(missing_docs)]
@@ -68,7 +68,7 @@ impl TryFrom<u8> for Size {
 }
 
 /// Represents Colour options
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[allow(missing_docs)]
@@ -100,7 +100,7 @@ impl TryFrom<u8> for ConcreteColour {
 
 /// Represents Height in 0.25m steps (0.25m to 4.0m)
 /// Using specific enum variants allows IDE autocomplete to guide the user.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[allow(missing_docs)]
@@ -155,7 +155,7 @@ impl TryFrom<u8> for ConcreteHeight {
 }
 
 /// Represents Pitch from 0 to 90 degrees in 6-degree steps.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[allow(missing_docs)]
@@ -211,7 +211,7 @@ impl TryFrom<u8> for ConcretePitch {
 
 /// Represents Angle from 5.625 to 90 degrees in 5.625 steps.
 /// Naming simplifies the fractional decimals for readability.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[allow(missing_docs)]
@@ -266,7 +266,7 @@ impl TryFrom<u8> for ConcreteAngle {
 }
 
 /// Concrete Slab
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConcreteSlab {
     /// Position
@@ -320,7 +320,7 @@ impl ObjectInfoInner for ConcreteSlab {
 }
 
 /// Concrete Ramp
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConcreteRamp {
     /// Position
@@ -374,7 +374,7 @@ impl ObjectInfoInner for ConcreteRamp {
 }
 
 /// Concrete Wall
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConcreteWall {
     /// Position
@@ -428,7 +428,7 @@ impl ObjectInfoInner for ConcreteWall {
 }
 
 /// Concrete Pillar
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConcretePillar {
     /// Position
@@ -482,7 +482,7 @@ impl ObjectInfoInner for ConcretePillar {
 }
 
 /// Concrete Slab Wall
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConcreteSlabWall {
     /// Position
@@ -536,7 +536,7 @@ impl ObjectInfoInner for ConcreteSlabWall {
 }
 
 /// Concrete Ramp Wall
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConcreteRampWall {
     /// Position
@@ -590,7 +590,7 @@ impl ObjectInfoInner for ConcreteRampWall {
 }
 
 /// Concrete Short Slab Wall
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConcreteShortSlabWall {
     /// Position
@@ -644,7 +644,7 @@ impl ObjectInfoInner for ConcreteShortSlabWall {
 }
 
 /// Concrete Wedge
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConcreteWedge {
     /// Position

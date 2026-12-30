@@ -76,6 +76,12 @@ impl From<i32> for OutgaugeId {
     }
 }
 
+impl From<OutgaugeId> for i32 {
+    fn from(value: OutgaugeId) -> Self {
+        value.0
+    }
+}
+
 impl Decode for OutgaugeId {
     const PRIMITIVE: bool = true;
     fn decode(ctx: &mut DecodeContext) -> Result<Self, insim_core::DecodeError> {
@@ -89,7 +95,7 @@ impl Encode for OutgaugeId {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Outgauge packet
 pub struct Outgauge {

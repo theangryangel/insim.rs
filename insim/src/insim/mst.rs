@@ -1,6 +1,6 @@
 use crate::identifiers::RequestId;
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Send a message to LFS as if typed by a user.
 ///
@@ -21,6 +21,7 @@ impl Mst {
     /// Send `msg` as if typed by the host: chat, or a command such as `/end`.
     /// LFS takes at most 63 characters here; use [`Msx`](super::Msx) for
     /// longer messages.
+    #[must_use]
     pub fn new(msg: impl Into<String>) -> Self {
         Self {
             msg: msg.into(),

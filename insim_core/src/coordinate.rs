@@ -7,7 +7,7 @@ use crate::{Decode, Encode};
 /// - Internal units use fixed-point where 65536 = 1 meter.
 /// - Use the `*_metres()` helpers for human-scale values.
 /// - Optional `glam` conversions are provided.
-#[derive(Debug, Copy, Clone, PartialEq, PartialOrd, Default)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Coordinate {
     /// X coordinate in internal units.

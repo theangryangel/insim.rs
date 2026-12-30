@@ -6,7 +6,7 @@ use insim_core::{
 
 use crate::identifiers::{PlayerId, RequestId};
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Physical state snapshot used by [Aii].
 pub struct OsMain {
@@ -82,7 +82,7 @@ impl_bitflags_serde!(AiFlags);
 
 impl_bitflags_from_to_bytes!(AiFlags, u8);
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// AI telemetry snapshot.
 ///

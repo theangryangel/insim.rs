@@ -1,6 +1,8 @@
 use crate::{Packet, WithRequestId, identifiers::RequestId};
 
-#[derive(Debug, Default, Clone, Eq, PartialEq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, Eq, PartialEq, insim_core::Decode, insim_core::Encode, Copy, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -119,7 +121,7 @@ impl WithRequestId for TinyType {
     }
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// General purpose request/reply packet.
 ///

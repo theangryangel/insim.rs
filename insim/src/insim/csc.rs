@@ -3,7 +3,9 @@ use std::time::Duration;
 use super::CarContact;
 use crate::identifiers::{PlayerId, RequestId};
 
-#[derive(Debug, Default, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, insim_core::Decode, insim_core::Encode, Copy, PartialEq, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -17,7 +19,7 @@ pub enum CscAction {
     Start = 1,
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Car state changed event.
 ///

@@ -2,7 +2,9 @@ use bitflags::bitflags;
 
 use crate::identifiers::RequestId;
 
-#[derive(Debug, Default, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, insim_core::Decode, insim_core::Encode, Copy, PartialEq, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -19,7 +21,9 @@ pub enum OcoAction {
     LightsUnset = 6,
 }
 
-#[derive(Debug, Default, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, insim_core::Decode, insim_core::Encode, Copy, PartialEq, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -55,7 +59,7 @@ impl_bitflags_serde!(OcoLights);
 
 impl_bitflags_from_to_bytes!(OcoLights, u8);
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Start light control packet.
 ///

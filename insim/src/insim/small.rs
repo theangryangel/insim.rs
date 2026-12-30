@@ -85,11 +85,11 @@ bitflags! {
         const SET_SIGNALS = (1 << 0);
         /// Set lights. Take a look at the helper options prefixed `LIGHT_`.
         const SET_LIGHTS = (1 << 2);
-        /// Set rear fogs.. Take a look at the helper options prefixed `FOG_FRONT_`.
+        /// Set rear fogs. Take a look at the helper options prefixed `FOG_REAR_`.
         const SET_FOG_REAR = (1 << 4);
-        /// Set front fogs.. Take a look at the helper options prefixed `FOG_REAR_`.
+        /// Set front fogs. Take a look at the helper options prefixed `FOG_FRONT_`.
         const SET_FOG_FRONT = (1 << 5);
-        /// Set extra lights.. Take a look at the helper options prefixed `EXTRA_`.
+        /// Set extra lights. Take a look at the helper options prefixed `EXTRA_`.
         const SET_EXTRA = (1 << 6);
 
         /// Disable all signals/indicators
@@ -117,13 +117,13 @@ bitflags! {
 
         /// Disable front fogs
         const FOG_FRONT_OFF = Self::SET_FOG_FRONT.bits();
-        /// Disable front fogs
+        /// Enable front fogs
         const FOG_FRONT = Self::SET_FOG_FRONT.bits() | (1 << 21);
 
         /// Disable all "extra" lights
         const EXTRA_OFF = Self::SET_EXTRA.bits();
         /// Enable all "extra" lights
-        const EXTRA = Self::SET_EXTRA.bits() | (1 << 2);
+        const EXTRA = Self::SET_EXTRA.bits() | (1 << 22);
     }
 }
 impl_bitflags_serde!(LclFlags);
@@ -394,6 +394,21 @@ mod tests {
                     subt: SmallType::Lcl(LclFlags::SIGNAL_HAZARD),
                 }
             ));
+        });
+    }
+
+    #[test]
+    fn test_lcl_flags_extra() {
+        assert_eq!(LclFlags::EXTRA.bits(), 0x0040_0040);
+        assert_eq!(LclFlags::EXTRA_OFF.bits(), 0x0000_0040);
+        assert_from_to_bytes!(Small, vec![1, 10, 0x40, 0, 0x40, 0], |parsed: Small| {
+            assert_eq!(
+                parsed,
+                Small {
+                    reqi: RequestId(1),
+                    subt: SmallType::Lcl(LclFlags::EXTRA),
+                }
+            );
         });
     }
 }

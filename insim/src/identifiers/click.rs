@@ -1,4 +1,7 @@
-use std::{fmt, ops::Deref};
+use std::{
+    fmt,
+    ops::{Deref, DerefMut},
+};
 
 use bytes::{Buf, BufMut};
 use insim_core::{Decode, DecodeContext, Encode, EncodeContext};
@@ -27,9 +30,21 @@ impl Deref for ClickId {
     }
 }
 
+impl DerefMut for ClickId {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
 impl From<u8> for ClickId {
     fn from(value: u8) -> Self {
         Self(value)
+    }
+}
+
+impl From<ClickId> for u8 {
+    fn from(value: ClickId) -> Self {
+        value.0
     }
 }
 
@@ -43,7 +58,7 @@ impl Decode for ClickId {
             .map_err(|_| insim_core::DecodeErrorKind::UnexpectedEof)?;
         if clickid > Self::MAX {
             Err(insim_core::DecodeErrorKind::OutOfRange {
-                min: 1,
+                min: 0,
                 max: Self::MAX as usize,
                 found: clickid as usize,
             }
@@ -60,7 +75,7 @@ impl Encode for ClickId {
     fn encode(&self, ctx: &mut EncodeContext) -> Result<(), insim_core::EncodeError> {
         if self.0 > Self::MAX {
             Err(insim_core::EncodeErrorKind::OutOfRange {
-                min: 1,
+                min: 0,
                 max: Self::MAX as usize,
                 found: self.0 as usize,
             }

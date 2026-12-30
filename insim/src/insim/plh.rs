@@ -20,7 +20,7 @@ impl_bitflags_serde!(PlayerHandicapFlags);
 
 impl_bitflags_from_to_bytes!(PlayerHandicapFlags, u8);
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Copy, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Handicap settings for a single player.
 pub struct PlayerHandicap {
@@ -80,7 +80,7 @@ impl Encode for PlayerHandicap {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Player handicap updates.
 ///

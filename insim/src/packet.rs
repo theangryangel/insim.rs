@@ -33,13 +33,14 @@ where
     Self: std::fmt::Debug,
 {
     /// Convert something into a Packet with a request identifier
+    #[must_use]
     fn with_request_id<R: Into<crate::identifiers::RequestId>>(
         self,
         reqi: R,
     ) -> impl Into<crate::Packet> + std::fmt::Debug;
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg(feature = "allow-unknown-packet")]
 /// Raw binary capture of an unknown packet.
@@ -64,7 +65,7 @@ macro_rules! define_packet {
         /// Enum representing all possible packets receivable via an Insim connection.
         /// Each variant may either be instructional (tell LFS to do something), informational (you are
         /// told something about LFS), or both.
-        #[derive(Debug, Clone, from_variants::FromVariants)]
+        #[derive(Debug, Clone, PartialEq, from_variants::FromVariants)]
         #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
         #[cfg_attr(feature = "serde", serde(tag = "type"))]
         #[non_exhaustive]

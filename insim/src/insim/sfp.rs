@@ -1,7 +1,7 @@
 use super::StaFlags;
 use crate::identifiers::RequestId;
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Set a game state flag.
 ///

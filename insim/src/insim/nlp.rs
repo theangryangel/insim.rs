@@ -4,7 +4,7 @@ use crate::identifiers::{PlayerId, RequestId};
 
 const NLP_MAX_CARS: usize = 48;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Copy, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Node/lap snapshot for a player.
 pub struct NodeLapInfo {
@@ -31,7 +31,7 @@ impl NodeLapInfo {
         }
     }
 
-    const fn to_wire_bytes(&self) -> [u8; 6] {
+    const fn to_wire_bytes(self) -> [u8; 6] {
         let [n0, n1] = self.node.to_le_bytes();
         let [l0, l1] = self.lap.to_le_bytes();
         [n0, n1, l0, l1, self.plid.0, self.position]
@@ -72,7 +72,7 @@ impl Encode for NodeLapInfo {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Node/lap updates without positional coordinates.
 ///

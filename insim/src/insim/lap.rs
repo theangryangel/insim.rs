@@ -6,7 +6,7 @@ use super::{PenaltyInfo, PlayerFlags};
 use crate::identifiers::{PlayerId, RequestId};
 
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq, Copy, Eq, Hash)]
 #[non_exhaustive]
 /// Fuel percentage with the `/showfuel` multiplier applied.
 pub enum Fuel200 {
@@ -60,7 +60,7 @@ impl Encode for Fuel200 {
 }
 
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq, Copy, Eq, Hash)]
 #[non_exhaustive]
 /// Fuel percentage for pit stops.
 pub enum Fuel {
@@ -109,7 +109,7 @@ impl Encode for Fuel {
     }
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Lap timing information for a player.
 ///

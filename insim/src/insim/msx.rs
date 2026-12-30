@@ -1,6 +1,6 @@
 use crate::identifiers::RequestId;
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Extended message (like [Mst](super::Mst), but longer).
 ///
@@ -13,6 +13,20 @@ pub struct Msx {
     /// Message text.
     #[insim(codepage(length = 96, trailing_nul = true))]
     pub msg: String,
+}
+
+impl_typical_with_request_id!(Msx);
+
+impl Msx {
+    /// Send `msg` as chat text (up to 95 characters; not for slash commands).
+    /// Use [`Mst`](super::Mst) for slash commands.
+    #[must_use]
+    pub fn new(msg: impl Into<String>) -> Self {
+        Self {
+            msg: msg.into(),
+            ..Default::default()
+        }
+    }
 }
 
 #[cfg(test)]

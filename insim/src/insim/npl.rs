@@ -4,7 +4,9 @@ use insim_core::{Decode, Encode, vehicle::Vehicle};
 use super::Fuel;
 use crate::identifiers::{ConnectionId, PlayerId, RequestId};
 
-#[derive(Debug, Default, Clone, PartialEq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, PartialEq, insim_core::Decode, insim_core::Encode, Copy, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -179,7 +181,7 @@ impl_bitflags_serde!(RiFlags);
 
 impl_bitflags_from_to_bytes!(RiFlags, u8);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Encode, Decode)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Encode, Decode, Hash)]
 #[repr(u8)]
 /// Server AI Type
 pub enum SaiType {
@@ -209,7 +211,7 @@ impl RiFlags {
     }
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Player joined race notification.
 ///

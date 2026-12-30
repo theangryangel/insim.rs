@@ -54,7 +54,7 @@ impl_bitflags_from_to_bytes!(PmoFlags, u8);
 /// Send entries with Zbyte set to 240 to get the highest point at X, Y,
 /// or use the approximate altitude. In the reply, Zbyte is adjusted and
 /// `adjusted` indicates whether the adjustment succeeded.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Copy, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GetZEntry {
     /// Position (X, Y, input or output Z).
@@ -67,7 +67,7 @@ pub struct GetZEntry {
 ///
 /// Action-specific flags (e.g. [`PmoFlags::SELECTION_REAL`] for [`Selection`](PmoAction::Selection))
 /// live on [`Axm::flags`] rather than inside the variant.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub enum PmoAction {
@@ -119,7 +119,7 @@ impl Default for PmoAction {
 ///
 /// Adds, removes, or reports layout objects. Action-specific flags are on
 /// [`flags`](Axm::flags); the action and its data are on [`action`](Axm::action).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Axm {
     /// Request identifier echoed by replies.

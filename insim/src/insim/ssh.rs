@@ -1,6 +1,8 @@
 use crate::{WithRequestId, identifiers::RequestId};
 
-#[derive(Debug, Default, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, insim_core::Decode, insim_core::Encode, Copy, PartialEq, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -20,7 +22,7 @@ pub enum SshError {
     NoSave = 3,
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Screenshot request and response.
 ///

@@ -97,6 +97,7 @@ macro_rules! define_heading {
 
             /// The opposite direction (180° rotation). Exact - a half-turn is a
             /// whole number of wire units.
+            #[must_use]
             pub const fn opposite(self) -> Self {
                 Self(self.0.wrapping_add(Self::HALF_TURN as $inner))
             }
@@ -110,6 +111,7 @@ macro_rules! define_heading {
             /// wider Rust ecosystem - `glam`, `nalgebra`, and `std` all spell it
             /// this way, and these headings interoperate with those libraries.
             #[doc(alias = "normalise")]
+            #[must_use]
             pub const fn normalize(self) -> Self {
                 self
             }

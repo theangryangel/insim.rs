@@ -5,7 +5,7 @@ use crate::{
     object::{ObjectCoordinate, ObjectInfoInner, Raw},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[allow(missing_docs)]
@@ -43,7 +43,7 @@ impl From<ChalkColour> for u8 {
 }
 
 /// Chalk ahead
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Chalk {
     /// Position

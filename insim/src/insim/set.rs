@@ -22,7 +22,9 @@ bitflags::bitflags! {
 impl_bitflags_serde!(SetupFlags);
 impl_bitflags_from_to_bytes!(SetupFlags, u8);
 
-#[derive(Debug, Default, Clone, PartialEq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, PartialEq, insim_core::Decode, insim_core::Encode, Copy, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -41,7 +43,9 @@ pub enum TyreBrand {
     Evostar = 4,
 }
 
-#[derive(Debug, Default, Clone, PartialEq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, PartialEq, insim_core::Decode, insim_core::Encode, Copy, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -54,7 +58,9 @@ pub enum CentreDiffType {
     Viscous = 1,
 }
 
-#[derive(Debug, Default, Clone, PartialEq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, PartialEq, insim_core::Decode, insim_core::Encode, Copy, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -316,7 +322,7 @@ impl VehicleSetup {
     }
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Player sent setup to host
 ///

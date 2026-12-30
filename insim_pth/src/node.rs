@@ -5,7 +5,19 @@ use insim_core::vector::Vector;
 
 use crate::limit::Limit;
 
-#[derive(Debug, Copy, Clone, Default, PartialEq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug,
+    Copy,
+    Clone,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    insim_core::Decode,
+    insim_core::Encode,
+)]
 /// Node XYZ Coordinates, stored as a raw value
 pub struct NodeCoordinate {
     /// X Coordinate, raw value

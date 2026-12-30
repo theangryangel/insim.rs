@@ -459,7 +459,7 @@ impl World {
             plid: pen.plid,
             oldpen: pen.oldpen,
             newpen: pen.newpen,
-            reason: pen.reason.clone(),
+            reason: pen.reason,
         }]
     }
 }

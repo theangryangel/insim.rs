@@ -48,7 +48,7 @@ generate_bitflag_helpers! {
 
 impl_bitflags_from_to_bytes!(CompCarInfo, u8);
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Copy, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Per-car telemetry entry used by [Mci].
 pub struct CompCar {
@@ -114,7 +114,7 @@ impl CompCar {
         }
     }
 
-    const fn to_wire_bytes(&self) -> [u8; 28] {
+    const fn to_wire_bytes(self) -> [u8; 28] {
         let [n0, n1] = self.node.to_le_bytes();
         let [l0, l1] = self.lap.to_le_bytes();
         let [x0, x1, x2, x3] = self.xyz.x.to_le_bytes();
@@ -222,7 +222,7 @@ impl Encode for CompCar {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Multi-car telemetry updates.
 ///

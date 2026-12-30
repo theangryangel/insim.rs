@@ -7,7 +7,7 @@ use insim_core::{
 use super::{CameraView, StaFlags};
 use crate::identifiers::{PlayerId, RequestId};
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Camera Position Pack reports the current camera position and state. This packet may also be
 /// sent to control the camera.

@@ -2,7 +2,7 @@ use insim_core::{Decode, DecodeContext, Encode, EncodeContext};
 
 use crate::identifiers::{ConnectionId, RequestId};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Copy, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 /// Interface mode reported by [Cim].
@@ -94,7 +94,9 @@ impl Encode for CimMode {
 }
 
 #[repr(u8)]
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, Copy, PartialEq, Eq, insim_core::Decode, insim_core::Encode, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 /// Submode for `CimMode::Normal`.
@@ -135,7 +137,9 @@ impl From<u8> for CimSubModeNormal {
 }
 
 #[repr(u8)]
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, Copy, PartialEq, Eq, insim_core::Decode, insim_core::Encode, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 /// Submode for `CimMode::Garage`.
@@ -196,7 +200,9 @@ impl From<u8> for CimSubModeGarage {
 }
 
 #[repr(u8)]
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, Copy, PartialEq, Eq, insim_core::Decode, insim_core::Encode, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 /// Submode for `CimMode::ShiftU`.
@@ -222,7 +228,7 @@ impl From<u8> for CimSubModeShiftU {
     }
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Connection interface mode report.
 ///

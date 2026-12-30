@@ -51,7 +51,7 @@ impl_bitflags_serde!(PitStopWorkFlags);
 
 impl_bitflags_from_to_bytes!(PitStopWorkFlags, u32);
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Pit stop at the garage (not a teleport).
 ///
@@ -87,7 +87,7 @@ pub struct Pit {
     pub work: PitStopWorkFlags,
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Pit stop finished event.
 pub struct Psf {
@@ -103,7 +103,9 @@ pub struct Psf {
     pub stime: Duration,
 }
 
-#[derive(Debug, Default, PartialEq, Eq, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, PartialEq, Eq, Clone, insim_core::Decode, insim_core::Encode, Copy, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -139,7 +141,7 @@ impl fmt::Display for PitLaneFact {
     }
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Pit lane enter/exit event.
 pub struct Pla {

@@ -4,7 +4,9 @@ use insim_core::license::License;
 
 use crate::identifiers::{ConnectionId, RequestId};
 
-#[derive(Debug, Default, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Debug, Default, Clone, insim_core::Decode, insim_core::Encode, Copy, PartialEq, Eq, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[allow(missing_docs)]
@@ -50,7 +52,7 @@ pub enum Language {
     Romanian = 36,
 }
 
-#[derive(Debug, Clone, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Extra information about a connection (host only).
 ///

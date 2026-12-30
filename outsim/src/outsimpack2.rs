@@ -35,7 +35,7 @@ bitflags::bitflags! {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// OutsimMain packet
 pub struct OutsimMain {
@@ -96,7 +96,7 @@ impl Decode for OutsimMain {
     }
 }
 
-#[derive(Debug, Clone, Copy, Encode, Decode, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Encode, Decode, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Outsim Inputs, used as part of OutsimPack2
 pub struct OutsimInputs {
@@ -112,7 +112,7 @@ pub struct OutsimInputs {
     pub handbrake: f32,
 }
 
-#[derive(Debug, Clone, Copy, Encode, Decode, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Encode, Decode, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Outsim Inputs, used as part of OutsimPack2
 pub struct OutsimWheel {
@@ -143,7 +143,7 @@ pub struct OutsimWheel {
     pub tanslipangle: f32,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[allow(missing_docs)]
 /// OutsimPack2

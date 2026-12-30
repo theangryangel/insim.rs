@@ -1,7 +1,9 @@
 use crate::identifiers::{PlayerId, RequestId};
 
 /// Flag type reported by [Flg].
-#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, insim_core::Decode, insim_core::Encode)]
+#[derive(
+    Default, Debug, Clone, Copy, PartialEq, Eq, insim_core::Decode, insim_core::Encode, Hash,
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 #[non_exhaustive]
@@ -14,7 +16,7 @@ pub enum FlgType {
     Yellow = 2,
 }
 
-#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode)]
+#[derive(Debug, Clone, Default, insim_core::Decode, insim_core::Encode, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Flag state change for a player.
 ///

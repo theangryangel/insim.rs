@@ -103,6 +103,7 @@ impl<R: Runtime> Session<R> {
         })
     }
     /// Consume a standalone listener. Every attached socket must use this runtime.
+    #[must_use]
     pub fn attach<T>(mut self, listener: T) -> Self
     where
         T: ReceiveTransport<Runtime = R> + 'static,
@@ -374,6 +375,7 @@ impl<R: Runtime> Session<R> {
 }
 impl<R: Runtime> Unstarted<R> {
     /// Consume a listener to receive packets alongside the control transport.
+    #[must_use]
     pub fn attach<T>(mut self, listener: T) -> Self
     where
         T: ReceiveTransport<Runtime = R> + 'static,
@@ -397,11 +399,13 @@ impl<R: Runtime> Unstarted<R> {
     ///
     /// # Panics
     /// If `ids` is empty or includes 0, which LFS does not correlate.
+    #[must_use]
     pub fn with_request_ids(mut self, ids: std::ops::RangeInclusive<u8>) -> Self {
         self.session.set_request_ids(ids);
         self
     }
     /// Skip initialization for a conversation that is already running.
+    #[must_use]
     pub fn resume(mut self) -> Session<R> {
         self.session.context = Context::resume(Instant::now());
         self.session

@@ -11,7 +11,7 @@ use insim_core::{
 use super::CompCarInfo;
 use crate::identifiers::{PlayerId, RequestId};
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Copy, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Per-car contact details used in [Con].
 pub struct ConInfo {
@@ -186,7 +186,7 @@ impl Encode for ConInfo {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// Vehicle-to-vehicle contact report.
 ///

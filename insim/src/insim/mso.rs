@@ -5,7 +5,17 @@ use crate::identifiers::{ConnectionId, PlayerId, RequestId};
 
 /// Source/type of a message reported by [Mso].
 #[derive(
-    Debug, Default, Clone, Eq, PartialEq, PartialOrd, Ord, insim_core::Decode, insim_core::Encode,
+    Debug,
+    Default,
+    Clone,
+    Eq,
+    PartialEq,
+    PartialOrd,
+    Ord,
+    insim_core::Decode,
+    insim_core::Encode,
+    Copy,
+    Hash,
 )]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
@@ -28,7 +38,7 @@ pub enum MsoUserType {
 const MSO_MSG_MAX_LEN: usize = 128;
 const MSO_MSG_ALIGN: usize = 4;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 /// System and user messages reported by LFS.
 ///
@@ -162,7 +172,7 @@ impl Encode for Mso {
                 ctx.buf.truncate(textstart_pos);
                 return Err(insim_core::EncodeErrorKind::OutOfRange {
                     min: 0,
-                    max: MSO_MSG_ALIGN,
+                    max: MSO_MSG_MAX_LEN - 1,
                     found: written,
                 }
                 .context("Mso: name + msg"));
@@ -309,6 +319,27 @@ mod tests {
         let mut buf = BytesMut::new();
         let res = res.encode(&mut EncodeContext::new(&mut buf));
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn test_mso_split_too_long_reports_max_len() {
+        let mso = Mso {
+            textstart: 5,
+            msg: format!("name:{}", "x".repeat(MSO_MSG_MAX_LEN)),
+            ..Default::default()
+        };
+        let mut buf = BytesMut::new();
+        let err = mso
+            .encode(&mut EncodeContext::new(&mut buf))
+            .expect_err("overlength split Mso should fail to encode");
+        assert!(matches!(
+            err.kind(),
+            insim_core::EncodeErrorKind::OutOfRange {
+                min: 0,
+                max: 127,
+                found: 133,
+            }
+        ));
     }
 
     #[test]

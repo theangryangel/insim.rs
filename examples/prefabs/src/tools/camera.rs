@@ -114,7 +114,7 @@ fn base_cpp(last_cpp: &Cpp, h: HeadingU16, p: u16, time: Duration) -> Cpp {
         p,
         r: 0,
         viewplid: PlayerId(0),
-        ingamecam: last_cpp.ingamecam.clone(),
+        ingamecam: last_cpp.ingamecam,
         fov: last_cpp.fov,
         time,
         flags: StaFlags::SHIFTU,
